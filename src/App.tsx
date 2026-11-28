@@ -1,0 +1,270 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ChevronLeft, MapPin } from 'lucide-react';
+import { AuthPanel } from './components/AuthPanel.tsx';
+import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton.tsx';
+import { AidhBrandMark } from './components/VehicleIcons.tsx';
+import { apiFetch, clearPortalSession, getPortalSession, hasApiBase } from './lib/api.ts';
+import { type AppRoute, isNativeApp, navigate, useRoute } from './lib/router.ts';
+import { RoleChooser, type AppRole } from './app/RoleChooser.tsx';
+import { ServerSetup } from './app/ServerSetup.tsx';
+import { hideNativeSplash } from './lib/nativeSplash.ts';
+import { configureTiles } from './map/tiles.ts';
+import { AdminPortal } from './portals/AdminPortal.tsx';
+import { CustomerPortal } from './portals/CustomerPortal.tsx';
+import { DriverApp } from './app/DriverApp.tsx';
+import { LandingPage } from './app/LandingPage.tsx';
+import type { AuthUser, PlatformConfig, PortalRole } from './types.ts';
+
+const DEFAULT_CONFIG: PlatformConfig = {
+  app_name: 'LAYTONS TAXI',
+  app_logo: '',
+  currency: 'USD',
+  currency_symbol: '$',
+  country: 'Qatar',
+  city: 'Doha',
+  default_search_radius_km: 5,
+  driver_request_timeout_sec: 60,
+  gps_update_interval_sec: 4,
+  notifications_enabled: true,
+  sound_alerts_enabled: true,
+  fcm_vapid_key: '',
+  maps_api_key: '',
+  map_engine: 'atlas',
+  map_style: 'streets',
+  map_tile_url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  map_tile_attribution: '© OpenStreetMap contributors',
+  map_tile_max_zoom: 19,
+  map_center_lat: 25.2854,
+  map_center_lng: 51.531,
+  map_default_zoom: 13,
+  map_city: 'Doha',
+  map_country: 'Qatar',
+  map_country_iso2: 'QA',
+};
+
+const APP_ROLE_KEY = 'aidh_app_role';
+
+/** Which half of the app the device chose on its first launch. */
+function readAppRole(): AppRole | null {
+  try {
+    const stored = localStorage.getItem(APP_ROLE_KEY);
+    return stored === 'customer' || stored === 'driver' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAppRole(role: AppRole | null): void {
+  try {
+    if (role) localStorage.setItem(APP_ROLE_KEY, role);
+    else localStorage.removeItem(APP_ROLE_KEY);
+  } catch {
+    // storage unavailable - the choice still applies for this session
+  }
+}
+
+const ROUTE_LABEL: Record<AppRoute, string> = {
+  home: 'Platform home',
+  customer: 'Customer web app',
+  driver: 'Driver Android app',
+  admin: 'Admin console',
+};
+
+export default function App() {
+  const route = useRoute();
+  const native = isNativeApp();
+  const [config, setConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
+  // The packaged Android app has no same-origin API: ask once for the server.
+  const [needsServer, setNeedsServer] = useState(() => native && !hasApiBase());
+  // The app serves customers and drivers; the device picks one on first launch.
+  const [appRole, setAppRole] = useState<AppRole | null>(() => (native ? readAppRole() : null));
+  const effectiveRoute: AppRoute = native ? appRole ?? 'home' : route;
+
+  const pickRole = useCallback((role: AppRole) => {
+    writeAppRole(role);
+    setAppRole(role);
+    navigate(role, true);
+  }, []);
+
+  const switchRole = useCallback(() => {
+    writeAppRole(null);
+    setAppRole(null);
+    navigate('home', true);
+  }, []);
+
+  const [sessions, setSessions] = useState<Record<PortalRole, { user: AuthUser | null; token: string | null }>>(() => ({
+    customer: getPortalSession('customer'),
+    driver: getPortalSession('driver'),
+    admin: getPortalSession('admin'),
+  }));
+
+  const loadConfig = useCallback(async () => {
+    try {
+      const data = await apiFetch<PlatformConfig>(null, '/api/public/config');
+      setConfig({ ...DEFAULT_CONFIG, ...data, maps_api_key: '' });
+    } catch {
+      // Keep the bundled defaults while the server restarts.
+    }
+  }, []);
+
+  useEffect(() => {
+    // Nothing to load until the packaged app knows which server to talk to.
+    if (!needsServer) void loadConfig();
+  }, [loadConfig, needsServer]);
+
+  // Whatever screen the app opens on (chooser, customer, driver), drop the
+  // native launch image as soon as React has painted something.
+  useEffect(() => {
+    if (native) void hideNativeSplash();
+  }, [native]);
+
+  // Admin chooses between a normal tiled street map and the self-hosted engine.
+  useEffect(() => {
+    configureTiles(
+      config.map_style === 'atlas'
+        ? null
+        : {
+            url: config.map_tile_url || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            attribution: config.map_tile_attribution || '© OpenStreetMap contributors',
+            maxZoom: config.map_tile_max_zoom || 19,
+          }
+    );
+  }, [config.map_style, config.map_tile_url, config.map_tile_attribution, config.map_tile_max_zoom]);
+
+  useEffect(() => {
+    document.title =
+      effectiveRoute === 'home'
+        ? `${config.app_name} — Ride booking, dispatch & admin`
+        : `${config.app_name} · ${ROUTE_LABEL[effectiveRoute]}`;
+  }, [effectiveRoute, config.app_name]);
+
+  const handleAuthenticated = (portal: PortalRole, user: AuthUser, token: string) => {
+    setSessions((prev) => ({ ...prev, [portal]: { user, token } }));
+  };
+
+  const handleLogout = (portal: PortalRole) => {
+    setSessions((prev) => ({ ...prev, [portal]: { user: null, token: null } }));
+  };
+
+  if (needsServer) {
+    return (
+      <>
+        <OfflineBanner />
+        <ServerSetup
+          config={config}
+          onConnected={() => {
+            setNeedsServer(false);
+            void loadConfig();
+          }}
+        />
+      </>
+    );
+  }
+
+  if (native && !appRole) {
+    return (
+      <>
+        <OfflineBanner />
+        <RoleChooser config={config} onPick={pickRole} onChangeServer={() => setNeedsServer(true)} />
+      </>
+    );
+  }
+
+  if (effectiveRoute === 'driver') {
+    return (
+      <>
+        <OfflineBanner />
+        <DriverApp
+          config={config}
+          user={sessions.driver.user}
+          token={sessions.driver.token}
+          onAuthenticated={(user, token) => handleAuthenticated('driver', user, token)}
+          onLogout={() => handleLogout('driver')}
+          onChangeServer={
+            native
+              ? () => {
+                  // Tokens belong to the old server: drop them before switching.
+                  clearPortalSession('driver');
+                  setSessions((prev) => ({ ...prev, driver: { user: null, token: null } }));
+                  setNeedsServer(true);
+                }
+              : undefined
+          }
+          onExit={() => (native ? switchRole() : navigate('home'))}
+        />
+      </>
+    );
+  }
+
+  const currentSession = effectiveRoute === 'home' ? null : sessions[effectiveRoute];
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      <OfflineBanner />
+
+      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur sm:px-6">
+        <button
+          type="button"
+          onClick={() => (native ? switchRole() : navigate('home'))}
+          className="flex shrink-0 items-center gap-2.5 cursor-pointer group"
+          title={native ? 'Choose customer or driver' : 'Back to platform home'}
+        >
+          <AidhBrandMark logoUrl={config.app_logo} className="h-8 w-8 shadow-sm" />
+          <div className="text-left leading-tight">
+            <span className="block text-sm font-bold tracking-tight text-slate-900 group-hover:text-slate-700 sm:text-base">
+              {config.app_name}
+            </span>
+            <span className="hidden text-[10px] font-medium text-slate-500 sm:block">
+              {ROUTE_LABEL[effectiveRoute]}
+            </span>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[10px] font-semibold text-slate-600 md:inline-flex">
+            <MapPin className="h-3.5 w-3.5 text-amber-600" />
+            {config.map_city || config.city}, {config.map_country || config.country}
+          </span>
+          {(native || effectiveRoute !== 'home') && (
+            <button
+              type="button"
+              onClick={() => (native ? switchRole() : navigate('home'))}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              title={native ? 'Switch between customer and driver' : 'All apps'}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              {native ? 'Switch' : 'Apps'}
+            </button>
+          )}
+          <PWAInstallButton />
+        </div>
+      </header>
+
+      <main className="flex-1">
+        {effectiveRoute === 'home' ? (
+          <LandingPage config={config} onOpen={navigate} />
+        ) : !currentSession || !currentSession.user || !currentSession.token ? (
+          <AuthPanel
+            portal={effectiveRoute === 'admin' ? 'admin' : 'customer'}
+            onAuthenticated={(user, token) => handleAuthenticated(effectiveRoute, user, token)}
+          />
+        ) : effectiveRoute === 'customer' ? (
+          <CustomerPortal
+            user={currentSession.user}
+            token={currentSession.token}
+            config={config}
+            onLogout={() => handleLogout('customer')}
+          />
+        ) : (
+          <AdminPortal
+            user={currentSession.user}
+            token={currentSession.token}
+            config={config}
+            onConfigUpdated={() => void loadConfig()}
+            onLogout={() => handleLogout('admin')}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

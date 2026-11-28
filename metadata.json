@@ -1,0 +1,6 @@
+{
+  "name": "LAYTONS TAXI",
+  "description": "Complete taxi booking, driver registration, dispatch, and real-time GPS tracking platform.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
