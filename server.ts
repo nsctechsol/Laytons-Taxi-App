@@ -278,7 +278,8 @@ async function startServer() {
   }
 
   const PORT = Number(process.env.PORT || 3000);
-  httpServer.listen(PORT, '0.0.0.0', () => {
+  const HOST = process.env.HOST || '0.0.0.0';
+  httpServer.listen(PORT, HOST, () => {
     const center = resolveMapCenter(getSettingsMap());
     const scheme = useHttps ? 'https' : 'http';
     console.log('');

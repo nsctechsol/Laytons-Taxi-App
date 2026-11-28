@@ -1,0 +1,16 @@
+[Unit]
+Description=Laytons Taxi
+After=network.target
+
+[Service]
+Type=simple
+User=laytons
+Group=laytons
+WorkingDirectory=/opt/laytons-taxi
+EnvironmentFile=/opt/laytons-taxi/.env
+ExecStart=/opt/laytons-taxi/node_modules/.bin/tsx server.ts
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

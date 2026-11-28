@@ -1,0 +1,5 @@
+# Replaced by deploy/install.sh. Caddy obtains the certificate and
+# forwards the site, the API, and the live /ws connection to the app.
+{$PUBLIC_HOST} {
+	reverse_proxy 127.0.0.1:3000
+}
