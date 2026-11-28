@@ -45,7 +45,7 @@ Use these exact names:
 | Item | Name |
 | --- | --- |
 | Bundle id | `com.laytons.taxi` |
-| Provisioning profile | `Laytons Taxi App Store` |
+| Provisioning profile | `Laytons Taxi` |
 | App name in App Store Connect | `Laytons Taxi` |
 | SKU | `laytons-taxi` |
 
@@ -72,7 +72,7 @@ cd C:\Users\ALI\laytons-ios-signing
 & "C:\Program Files\Git\usr\bin\openssl.exe" pkcs12 -export -inkey distribution.key -in distribution.pem -out distribution.p12 -passout pass:YOUR_PASSWORD
 ```
 
-6. Profiles → add an **App Store Connect** profile named exactly `Laytons Taxi App Store`. Choose the `com.laytons.taxi` App ID and the certificate from step 4. Download the `.mobileprovision` file into the same folder.
+6. Profiles → add an **App Store Connect** profile named exactly `Laytons Taxi`. Choose the `com.laytons.taxi` App ID and the certificate from step 4. Download the `.mobileprovision` file into the same folder.
 
 ### App Store Connect
 
