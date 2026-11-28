@@ -36,14 +36,72 @@ You need a free GitHub account, which you already have. Open the repository on G
 
 The workflow builds the app for the iOS Simulator. It does not sign an iPhone install file. A green run means the Xcode project compiles.
 
-## 4. Install on an iPhone
+## 4. Install on an iPhone with TestFlight
 
-That step needs:
+The signed upload is the **iOS TestFlight** workflow. It uses seven GitHub Actions secrets. Create those on the Apple site and in the repository settings. Do not send the certificate, the `.p12` password, or the API key to anyone in chat.
 
-- An Apple ID
-- Apple Developer Program membership, US$99 per year
-- The iPhone you will test on
+Use these exact names:
 
-After the membership is active, the signed build can be uploaded to TestFlight and installed on the phone. Say when the Apple Developer membership is active and the signing setup is the next step.
+| Item | Name |
+| --- | --- |
+| Bundle id | `com.laytons.taxi` |
+| Provisioning profile | `Laytons Taxi App Store` |
+| App name in App Store Connect | `Laytons Taxi` |
+| SKU | `laytons-taxi` |
 
-Until then, the app on a phone browser still works over `https://`. The iOS shell is what the App Store listing will use.
+Signing files stay in `C:\Users\ALI\laytons-ios-signing`, outside the git project.
+
+### Apple Developer
+
+1. Open [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources). Copy the **Team ID** from Membership details.
+2. Identifiers → App IDs → register an explicit App ID, `com.laytons.taxi`.
+3. On the laptop, in PowerShell, create a certificate request. Replace the email with the Apple ID email:
+
+```powershell
+New-Item -ItemType Directory -Force C:\Users\ALI\laytons-ios-signing | Out-Null
+cd C:\Users\ALI\laytons-ios-signing
+& "C:\Program Files\Git\usr\bin\openssl.exe" req -new -newkey rsa:2048 -nodes -keyout distribution.key -out distribution.csr -subj "/emailAddress=you@example.com/CN=Laytons Taxi Distribution/C=CA"
+```
+
+4. Certificates → add **Apple Distribution** → upload `distribution.csr` → download `distribution.cer` into the same folder.
+5. Turn that certificate and the private key into a `.p12`. Choose a password and keep it:
+
+```powershell
+cd C:\Users\ALI\laytons-ios-signing
+& "C:\Program Files\Git\usr\bin\openssl.exe" x509 -in distribution.cer -inform DER -out distribution.pem -outform PEM
+& "C:\Program Files\Git\usr\bin\openssl.exe" pkcs12 -export -inkey distribution.key -in distribution.pem -out distribution.p12 -passout pass:YOUR_PASSWORD
+```
+
+6. Profiles → add an **App Store Connect** profile named exactly `Laytons Taxi App Store`. Choose the `com.laytons.taxi` App ID and the certificate from step 4. Download the `.mobileprovision` file into the same folder.
+
+### App Store Connect
+
+1. [App Store Connect](https://appstoreconnect.apple.com/apps) → New App → iOS. Name `Laytons Taxi`, bundle id `com.laytons.taxi`, SKU `laytons-taxi`.
+2. Users and Access → Integrations → App Store Connect API → generate a key with the **App Manager** role. Download the `.p8` file once. Copy the Key ID and the Issuer ID.
+
+### GitHub secrets
+
+Open [the repository secrets page](https://github.com/nsctechsol/Laytons-Taxi-App/settings/secrets/actions) and add:
+
+| Secret | Value |
+| --- | --- |
+| `IOS_TEAM_ID` | Team ID |
+| `IOS_DIST_P12_PASSWORD` | Password chosen for the `.p12` |
+| `IOS_DIST_P12_BASE64` | One-line base64 of `distribution.p12` |
+| `IOS_PROVISIONING_PROFILE_BASE64` | One-line base64 of the `.mobileprovision` file |
+| `APPSTORE_ISSUER_ID` | Issuer ID |
+| `APPSTORE_API_KEY_ID` | Key ID |
+| `APPSTORE_API_PRIVATE_KEY` | Full text of the `.p8` file, including the BEGIN and END lines |
+
+Base64 for the two files, pasted only into GitHub:
+
+```powershell
+cd C:\Users\ALI\laytons-ios-signing
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\distribution.p12")) | Set-Clipboard
+```
+
+Paste that into `IOS_DIST_P12_BASE64`, then run the same command with the `.mobileprovision` file name and paste it into `IOS_PROVISIONING_PROFILE_BASE64`.
+
+### Run it
+
+Actions → **iOS TestFlight** → **Run workflow** on `main`. A green run uploads build number 1 of version 1.0. Install Apple's TestFlight app on the iPhone, and add that Apple ID as an internal tester on the app's TestFlight tab.
