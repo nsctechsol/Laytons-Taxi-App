@@ -76,7 +76,7 @@ cd C:\Users\ALI\laytons-ios-signing
 
 ### App Store Connect
 
-1. [App Store Connect](https://appstoreconnect.apple.com/apps) → New App → iOS. Name `Laytons Taxi`, bundle id `com.laytons.taxi`, SKU `laytons-taxi`.
+1. [App Store Connect](https://appstoreconnect.apple.com/apps) → New App → iOS. Name `Laytons Taxi`, bundle id `com.laytons.taxi`, SKU `laytons-taxi`. The TestFlight workflow writes the missing Test Information (beta description and feedback email `admin@laytonstaxi.com`) before it uploads. Change that email later under the app’s TestFlight → Test Information page.
 2. Users and Access → Integrations → App Store Connect API → generate a key with the **App Manager** role. Download the `.p8` file once. Copy the Key ID and the Issuer ID.
 
 ### GitHub secrets
