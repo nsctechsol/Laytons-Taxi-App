@@ -28,6 +28,7 @@ import {
 } from '../components/MapsComponents.tsx';
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
 import { apiFetch, clearPortalSession, formatMoney, usePortalWebSocket } from '../lib/api.ts';
+import { readDeviceLocation, type DeviceLocationError } from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
   AuthUser,
@@ -116,37 +117,31 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
   }, []);
 
   const detectCurrentLocation = useCallback(() => {
-    if (!navigator.geolocation) {
-      setGpsError(insecureLocationHint() || 'Geolocation is not supported by your browser. Tap the map to set pickup.');
-      setPickup(mapHome);
-      setPickupAddress(`${mapHomeLabel} (tap map to adjust)`);
-      return;
-    }
     setGpsLoading(true);
     setGpsError(null);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    void readDeviceLocation({ enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 })
+      .then(async (fix) => {
+        const coords = { lat: fix.latitude, lng: fix.longitude };
         setPickup(coords);
         const addr = await reverseGeocode(coords.lat, coords.lng);
         setPickupAddress(addr);
         setGpsLoading(false);
-      },
-      (err) => {
+      })
+      .catch((err: DeviceLocationError) => {
         setGpsLoading(false);
         setGpsError(
           insecureLocationHint() ||
-            (err.code === 1
-              ? 'GPS permission denied. Enable location access or click the map to choose your pickup point.'
-              : 'Unable to determine current GPS location. Tap the map to choose your pickup point.')
+            (err.code === 0
+              ? 'Geolocation is not supported by your browser. Tap the map to set pickup.'
+              : err.code === 1
+                ? 'GPS permission denied. Enable location access or click the map to choose your pickup point.'
+                : 'Unable to determine current GPS location. Tap the map to choose your pickup point.')
         );
         if (!pickup) {
           setPickup(mapHome);
           setPickupAddress(`Click map or search to set pickup in ${mapHomeLabel}`);
         }
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
-    );
+      });
   }, [reverseGeocode, pickup, mapHome.lat, mapHome.lng, mapHomeLabel]);
 
   const loadRides = useCallback(async () => {

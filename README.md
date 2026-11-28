@@ -182,6 +182,15 @@ Use `node scripts/generate-android-assets.mjs path/to/your-logo.png` to bake you
 own logo into the APK. Full instructions (vendored modules, signing, release
 bundle, troubleshooting): [`docs/ANDROID.md`](docs/ANDROID.md).
 
+## iOS app
+
+The iPhone app is the same Capacitor shell as Android: one app, customer and driver, bundle id `com.laytons.taxi`. The Xcode project is in `ios/`. Compiling it needs a Mac, which GitHub Actions provides. Full steps: [`docs/IOS.md`](docs/IOS.md).
+
+```bash
+npm install
+npm run ios:sync
+```
+
 ## Project layout
 
 ```
@@ -194,6 +203,7 @@ src/app/                  splash, landing, driver phone shell
 src/portals/              Customer, Driver and Admin experiences
 src/map/                  canvas map renderer + map components
 android/                  Capacitor Android project
+ios/                      Capacitor iOS project
 scripts/                  atlas data builder, map preview renderer, asset generator
 docs/ANDROID.md           Android build guide
 ```

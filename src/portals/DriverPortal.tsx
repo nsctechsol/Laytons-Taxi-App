@@ -34,6 +34,7 @@ import {
   playRideAlertSound,
   usePortalWebSocket,
 } from '../lib/api.ts';
+import { readDeviceLocation, watchDeviceLocation } from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
   AuthUser,
@@ -323,26 +324,23 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
     [sendMessage]
   );
 
-  // Real HTML5 GPS Watch when driver is online or on an active ride
+  // GPS watch while the driver is online or on an active ride.
+  // Native iOS and Android use the Capacitor geolocation plugin.
   useEffect(() => {
     const shouldWatch = Boolean(dash?.driver.is_online || dash?.active_ride);
-    if (!shouldWatch || !navigator.geolocation) return;
+    if (!shouldWatch) return;
 
     const intervalMs = Math.max(3000, (config.gps_update_interval_sec || 4) * 1000);
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
+    let stopped = false;
+    let stopWatch: (() => void) | null = null;
+    void watchDeviceLocation(
+      (fix) => {
         setGpsError(null);
         const now = Date.now();
         if (now - lastSentGpsRef.current >= intervalMs - 400) {
           lastSentGpsRef.current = now;
-          const speedKmh = pos.coords.speed ? Number((pos.coords.speed * 3.6).toFixed(1)) : 0;
-          void pushDriverLocation(
-            pos.coords.latitude,
-            pos.coords.longitude,
-            pos.coords.heading || 0,
-            speedKmh,
-            pos.coords.accuracy || 10
-          );
+          const speedKmh = fix.speedMps ? Number((fix.speedMps * 3.6).toFixed(1)) : 0;
+          void pushDriverLocation(fix.latitude, fix.longitude, fix.heading, speedKmh, fix.accuracy || 10);
         }
       },
       (err) => {
@@ -350,12 +348,15 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
         setGpsError(
           hint ||
             (err.code === 1
-              ? 'GPS permission denied. Enable browser location services to broadcast your position.'
+              ? 'GPS permission denied. Enable location services to broadcast your position.'
               : 'Unable to read device GPS.')
         );
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
-    );
+    ).then((stop) => {
+      if (stopped) stop();
+      else stopWatch = stop;
+    });
 
     // Heartbeat refresh so location does not become stale while stationary
     const heartbeat = window.setInterval(() => {
@@ -366,7 +367,8 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
     }, intervalMs);
 
     return () => {
-      navigator.geolocation.clearWatch(watchId);
+      stopped = true;
+      stopWatch?.();
       clearInterval(heartbeat);
     };
   }, [dash?.driver.is_online, dash?.active_ride, config.gps_update_interval_sec, pushDriverLocation, gpsPos]);
@@ -377,32 +379,24 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
     const nextOnline = !dash.driver.is_online;
 
     if (nextOnline && !gpsPos) {
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          async (pos) => {
-            const lat = pos.coords.latitude;
-            const lng = pos.coords.longitude;
-            setGpsPos({ lat, lng });
-            try {
-              await apiFetch('driver', '/api/driver/availability', {
-                method: 'POST',
-                body: JSON.stringify({ is_online: true, latitude: lat, longitude: lng }),
-              });
-              await loadDashboard();
-            } catch (err) {
-              setActionError(err instanceof Error ? err.message : 'Unable to go online.');
-            }
-          },
-          () => {
-            setActionError(
-              insecureLocationHint() ||
-                'Allow GPS location permission (or set your current coordinates on the map) before going online.'
-            );
-          },
-          { enableHighAccuracy: true, timeout: 8000 }
+      try {
+        const fix = await readDeviceLocation({ enableHighAccuracy: true, timeout: 8000 });
+        setGpsPos({ lat: fix.latitude, lng: fix.longitude });
+        await apiFetch('driver', '/api/driver/availability', {
+          method: 'POST',
+          body: JSON.stringify({ is_online: true, latitude: fix.latitude, longitude: fix.longitude }),
+        });
+        await loadDashboard();
+      } catch (err) {
+        const denied = typeof err === 'object' && err !== null && 'code' in err && (err as { code: number }).code === 1;
+        setActionError(
+          insecureLocationHint() ||
+            (denied || !(err instanceof Error)
+              ? 'Allow GPS location permission (or set your current coordinates on the map) before going online.'
+              : err.message)
         );
-        return;
       }
+      return;
     }
 
     try {
@@ -818,15 +812,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.geolocation?.getCurrentPosition(
-                        (pos) =>
-                          void pushDriverLocation(
-                            pos.coords.latitude,
-                            pos.coords.longitude,
-                            pos.coords.heading || 0,
-                            0,
-                            pos.coords.accuracy
-                          ),
+                      void readDeviceLocation({ enableHighAccuracy: true, timeout: 10000 }).then(
+                        (fix) =>
+                          void pushDriverLocation(fix.latitude, fix.longitude, fix.heading, 0, fix.accuracy || 10),
                         () => setGpsError('Could not acquire GPS fix.')
                       );
                     }}

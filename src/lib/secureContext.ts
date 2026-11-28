@@ -7,5 +7,5 @@
 export function insecureLocationHint(): string | null {
   if (typeof window === 'undefined') return null;
   if (window.isSecureContext) return null;
-  return 'This page is served over plain http://, and browsers only share GPS with https:// pages. Use the Android app, or run "npm run dev:https" and open the https:// address.';
+  return 'This page is served over plain http://, and browsers only share GPS with https:// pages. Use the Android or iOS app, or run "npm run dev:https" and open the https:// address.';
 }
