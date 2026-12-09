@@ -1,12 +1,11 @@
 /**
- * Text-message verification via Twilio.
+ * Text-message verification via Talky.
  * The code is never logged and never returned to the browser.
+ * Plain SMS is used so each code costs one text, not Talky's separate OTP product.
  */
 
 export function smsConfigured(): boolean {
-  return Boolean(
-    process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER
-  );
+  return Boolean(process.env.TALKY_API_KEY);
 }
 
 /** Turn a typed phone number into E.164. Canadian numbers may omit the +1. */
@@ -20,30 +19,30 @@ export function normalizeMobile(raw: string): string | null {
 }
 
 export async function sendVerificationSms(to: string, code: string, label = 'account'): Promise<void> {
-  const sid = process.env.TWILIO_ACCOUNT_SID || '';
-  const token = process.env.TWILIO_AUTH_TOKEN || '';
-  const from = process.env.TWILIO_FROM_NUMBER || '';
-  if (!sid || !token || !from) {
+  const key = process.env.TALKY_API_KEY || '';
+  if (!key) {
     throw new Error('SMS is not configured.');
   }
 
-  const body = new URLSearchParams({
-    To: to,
-    From: from,
-    Body: `Layton's Taxi ${label} code: ${code}. It expires in 5 minutes. If you did not ask for this, ignore the message.`,
-  });
-
-  const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
+  const content = `Layton's Taxi ${label} code: ${code}. It expires in 5 minutes.`;
+  const response = await fetch('https://api.talky.ca/api/v1/messaging/send/', {
     method: 'POST',
     headers: {
-      Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString('base64')}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `ApiKey ${key}`,
+      'Content-Type': 'application/json',
     },
-    body,
+    body: JSON.stringify({
+      recipient: to,
+      content,
+      message_type: 'otp',
+    }),
   });
 
+  if (response.status === 402) {
+    throw new Error('OUT_OF_CREDIT');
+  }
   if (!response.ok) {
-    // The Twilio body can echo the message, so it stays off the logs and the client.
+    // The reply can echo the text, so it stays off the logs and the client.
     throw new Error(`Text message was refused (${response.status}).`);
   }
 }
