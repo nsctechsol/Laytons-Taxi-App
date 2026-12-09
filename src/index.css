@@ -56,8 +56,79 @@
   animation: splash-slide 1250ms ease-in-out infinite;
 }
 
+:root {
+  --app-header: calc(3.5rem + env(safe-area-inset-top, 0px));
+  --phone-nav: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+}
+
 html {
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  min-height: 100dvh;
+}
+
+body {
+  overflow-x: hidden;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+button,
+a,
+summary,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+/* Phones zoom the page when a focused field is under 16px. Keep fields tappable. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 48px;
+  }
+
+  input[type='file'] {
+    font-size: 16px;
+    min-height: 48px;
+  }
+
+  input[type='file']::file-selector-button,
+  input[type='file']::-webkit-file-upload-button {
+    min-height: 44px;
+    margin-right: 12px;
+    padding: 0 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    background: #fff;
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+@media (pointer: coarse) {
+  button:active,
+  a:active {
+    opacity: 0.86;
+  }
+}
+
+.phone-nav-pad {
+  padding-bottom: var(--phone-nav);
+}
+
+@media (min-width: 1024px) {
+  .phone-nav-pad {
+    padding-bottom: 0;
+  }
 }
 
 /* Keep the Android driver column clear of the home indicator. */

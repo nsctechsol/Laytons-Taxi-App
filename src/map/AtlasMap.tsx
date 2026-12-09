@@ -439,7 +439,7 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
           <button
             type="button"
             onClick={() => zoomAround(zoom + 1, { x: size.width / 2, y: size.height / 2 })}
-            className="p-2.5 text-slate-700 hover:bg-slate-100 border-b border-slate-200 cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
             aria-label="Zoom in"
             title="Zoom in"
           >
@@ -448,7 +448,7 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
           <button
             type="button"
             onClick={() => zoomAround(zoom - 1, { x: size.width / 2, y: size.height / 2 })}
-            className="p-2.5 text-slate-700 hover:bg-slate-100 border-b border-slate-200 cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
             aria-label="Zoom out"
             title="Zoom out"
           >
@@ -457,7 +457,7 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
           <button
             type="button"
             onClick={() => setView(defaultCenter, defaultZoom)}
-            className="p-2.5 text-slate-700 hover:bg-slate-100 cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer"
             aria-label="Recenter map"
             title="Recenter map"
           >

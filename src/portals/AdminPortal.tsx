@@ -767,7 +767,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
       {/* Left Sidebar (256px) */}
       <aside
-        className={`fixed lg:sticky top-14 left-0 z-40 h-[calc(100vh-56px)] w-64 shrink-0 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform lg:translate-x-0 ${
+        className={`fixed left-0 top-[var(--app-header)] z-40 flex h-[calc(100dvh-var(--app-header))] w-64 shrink-0 flex-col justify-between border-r border-slate-200 bg-white transition-transform lg:sticky lg:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -822,7 +822,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden rounded-lg border border-slate-300 bg-white p-2 text-slate-700 cursor-pointer"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-300 bg-white p-2 text-slate-700 cursor-pointer lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="w-4 h-4" />

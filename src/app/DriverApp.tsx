@@ -41,10 +41,10 @@ export const DriverApp: React.FC<DriverAppProps> = ({
   }, [config.app_name]);
 
   return (
-    <div className="min-h-screen bg-slate-900 sm:bg-slate-950">
+    <div className="min-h-dvh bg-slate-900 pt-[env(safe-area-inset-top)] sm:bg-slate-950 sm:pt-0">
       {showSplash && <SplashScreen config={config} onDone={() => setShowSplash(false)} />}
 
-      <div className="mx-auto flex min-h-screen w-full max-w-[460px] flex-col overflow-hidden bg-slate-50 sm:my-5 sm:min-h-[calc(100vh-40px)] sm:rounded-[2.25rem] sm:shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)] sm:ring-1 sm:ring-white/10">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[460px] flex-col overflow-hidden bg-slate-50 sm:my-5 sm:min-h-[calc(100dvh-40px)] sm:rounded-[2.25rem] sm:shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)] sm:ring-1 sm:ring-white/10">
         {/* Device status bar */}
         {!isNative && (
           <div className="flex items-center justify-between bg-slate-950 px-4 py-1.5 text-[10px] font-semibold text-slate-300">
@@ -60,7 +60,7 @@ export const DriverApp: React.FC<DriverAppProps> = ({
                 type="button"
                 onClick={onExit}
                 title="Back to web home"
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] uppercase tracking-wide hover:bg-white/10 cursor-pointer"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 text-xs uppercase tracking-wide hover:bg-white/10 cursor-pointer"
               >
                 <ArrowLeft className="w-2.5 h-2.5" />
                 web

@@ -199,19 +199,20 @@ export default function App() {
   const currentSession = effectiveRoute === 'home' ? null : sessions[effectiveRoute];
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+    <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
       <OfflineBanner />
 
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
         <button
           type="button"
           onClick={() => (native ? switchRole() : navigate('home'))}
-          className="flex shrink-0 items-center gap-2.5 cursor-pointer group"
+          className="flex min-h-11 shrink-0 items-center gap-2.5 cursor-pointer group"
           title={native ? 'Choose customer or driver' : 'Layton’s Taxi home'}
         >
           <AidhBrandMark logoUrl={config.app_logo} className="h-8 w-8 shadow-sm" />
           <div className="text-left leading-tight">
-            <span className="block text-sm font-bold tracking-tight text-slate-900 group-hover:text-slate-700 sm:text-base">
+            <span className="block max-w-[8.5rem] truncate text-sm font-bold tracking-tight text-slate-900 group-hover:text-slate-700 min-[390px]:max-w-none sm:text-base">
               {config.app_name}
             </span>
             <span className="hidden text-[10px] font-medium text-slate-500 sm:block">
@@ -229,7 +230,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => (native ? switchRole() : navigate('home'))}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
               title={native ? 'Switch between customer and driver' : 'Back to the home page'}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
@@ -237,6 +238,7 @@ export default function App() {
             </button>
           )}
           <PWAInstallButton />
+        </div>
         </div>
       </header>
 

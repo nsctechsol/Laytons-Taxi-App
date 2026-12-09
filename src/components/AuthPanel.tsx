@@ -264,9 +264,9 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     portal === 'customer' ? 'Book a ride' : portal === 'driver' ? 'Driver sign in' : 'Dispatch office';
 
   return (
-    <div className="max-w-2xl mx-auto my-8 px-4">
+    <div className="mx-auto my-4 max-w-2xl px-3 pb-[env(safe-area-inset-bottom)] sm:my-8 sm:px-4">
       <div id="firebase-recaptcha" />
-      <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-sm">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-100">
           <div>
             <p className="text-xs font-medium text-amber-700">{portalLabel}</p>
@@ -282,14 +282,14 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
           </div>
 
           {portal !== 'admin' && (
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex w-full items-center gap-1 rounded-lg bg-slate-100 p-1 sm:w-auto">
               <button
                 type="button"
                 onClick={() => {
                   setMode('login');
                   setError(null);
                 }}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-11 flex-1 rounded-md px-3 py-2 text-sm font-semibold transition-colors cursor-pointer sm:flex-none ${
                   mode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -301,7 +301,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   setMode('register');
                   setError(null);
                 }}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-11 flex-1 rounded-md px-3 py-2 text-sm font-semibold transition-colors cursor-pointer sm:flex-none ${
                   mode === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -381,7 +381,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
                 onClick={() => {
@@ -389,14 +389,14 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   setError(null);
                   setNotice(null);
                 }}
-                className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                className="min-h-11 text-sm font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
               >
                 Forgot password?
               </button>
               <button
                 type="submit"
                 disabled={loading}
-                className="px-6 py-2.5 rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+                className="min-h-12 w-full rounded-lg bg-slate-900 px-6 py-3 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer sm:w-auto"
               >
                 {loading ? 'Signing in...' : 'Sign In'}
               </button>
@@ -426,7 +426,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   type="button"
                   onClick={() => void handleSendOtp('reset_password')}
                   disabled={loading}
-                  className="px-4 py-2.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  className="min-h-12 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer sm:w-auto"
                 >
                   Text me the code
                 </button>
@@ -472,7 +472,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
               <button
                 type="submit"
                 disabled={loading || !otpSent}
-                className="px-6 py-2.5 rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                className="min-h-12 w-full rounded-lg bg-slate-900 px-6 py-3 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer sm:w-auto"
               >
                 Update Password
               </button>
@@ -513,7 +513,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   type="button"
                   onClick={() => void handleSendOtp('register')}
                   disabled={loading}
-                  className="self-start px-4 py-2 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
+                  className="min-h-12 w-full rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer sm:w-auto"
                 >
                   {otpSent ? 'Resend code' : 'Text me the code'}
                 </button>
@@ -616,7 +616,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
             <button
               type="submit"
               disabled={loading || !otpVerified}
-              className="w-full py-2.5 rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+              className="min-h-12 w-full rounded-lg bg-slate-900 py-3 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
             >
               {loading ? 'Creating Account...' : 'Complete Customer Registration'}
             </button>
@@ -656,7 +656,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   type="button"
                   onClick={() => void handleSendOtp('register')}
                   disabled={loading}
-                  className="self-start px-4 py-2 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
+                  className="min-h-12 w-full rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer sm:w-auto"
                 >
                   {otpSent ? 'Resend code' : 'Text me the code'}
                 </button>
@@ -831,12 +831,12 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
 
             {/* Step 4: Mandatory Documents */}
             <div className="space-y-3 pt-4 border-t border-slate-100">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-amber-600" />
-                  4. Required Driver Documents (JPG, PNG, PDF)
+                  <ShieldCheck className="w-4 h-4 shrink-0 text-amber-600" />
+                  Required documents
                 </h3>
-                <span className="text-xs text-slate-500">Admin approval required</span>
+                <span className="text-xs text-slate-500">JPG, PNG, or PDF. The office reviews these before you drive.</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
@@ -873,7 +873,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
             <button
               type="submit"
               disabled={loading || !otpVerified}
-              className="w-full py-3 rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+              className="min-h-12 w-full rounded-lg bg-slate-900 py-3 text-base font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
             >
               {loading ? 'Submitting Application...' : 'Submit Driver Application for Approval'}
             </button>

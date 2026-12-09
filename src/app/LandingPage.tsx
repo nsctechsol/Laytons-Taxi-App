@@ -33,18 +33,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ config, onOpen }) => {
       <div className="mx-auto grid max-w-6xl gap-10 px-5 pb-14 pt-10 sm:px-8 sm:pt-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300">{place}</p>
-          <h1 className="mt-4 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
+          <h1 className="mt-4 font-display text-[2rem] font-extrabold leading-[1.05] tracking-tight min-[380px]:text-4xl sm:text-5xl">
             Book a taxi in Truro.
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-300">
             Layton’s Taxi takes you across Truro and the surrounding area. Set your pickup, see the fare, and watch the driver on the way.
           </p>
 
-          <div className="mt-8 flex flex-wrap gap-3">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <button
               type="button"
               onClick={() => onOpen('customer')}
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 cursor-pointer hover:bg-amber-300"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-base font-bold text-slate-950 cursor-pointer hover:bg-amber-300 sm:w-auto"
             >
               Book a ride
               <ArrowRight className="h-4 w-4" />
@@ -52,7 +52,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ config, onOpen }) => {
             <button
               type="button"
               onClick={() => onOpen('driver')}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white cursor-pointer hover:bg-white/10"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-base font-semibold text-white cursor-pointer hover:bg-white/10 sm:w-auto"
             >
               <Car className="h-4 w-4" />
               Driver sign in
@@ -76,7 +76,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ config, onOpen }) => {
         </div>
 
         <div className="overflow-hidden rounded-3xl border border-white/10 bg-white/5 p-2">
-          <div className="relative h-[340px] overflow-hidden rounded-2xl sm:h-[420px]">
+          <div className="relative h-[240px] overflow-hidden rounded-2xl min-[380px]:h-[300px] sm:h-[420px]">
             <AidhMapProvider>
               <AidhMap defaultCenter={center} defaultZoom={config.map_default_zoom || 14} className="h-full w-full">
                 <AdvancedMarker position={center} title="Truro">
@@ -104,7 +104,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ config, onOpen }) => {
         </div>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 pb-8 text-xs text-slate-500 sm:px-8">
           <p>Layton’s Taxi · Truro, Nova Scotia</p>
-          <button type="button" onClick={() => onOpen('admin')} className="cursor-pointer underline hover:text-slate-300">
+          <button type="button" onClick={() => onOpen('admin')} className="inline-flex min-h-11 items-center underline hover:text-slate-300 cursor-pointer">
             Dispatch office
           </button>
         </div>
