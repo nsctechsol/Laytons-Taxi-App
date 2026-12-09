@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import type { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
 import { CheckCircle2, FileText, KeyRound, Lock, Phone, ShieldCheck, Upload, User } from 'lucide-react';
 import { apiFetch, savePortalSession } from '../lib/api.ts';
 import type { AuthUser, PortalRole, VehicleCategory } from '../types.ts';
@@ -24,6 +25,8 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  const confirmationRef = useRef<ConfirmationResult | null>(null);
+  const verifierRef = useRef<RecaptchaVerifier | null>(null);
 
   // Customer Register fields
   const [fullName, setFullName] = useState('');
@@ -59,6 +62,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     setNotice(null);
     setOtpSent(false);
     setOtpVerified(false);
+    confirmationRef.current = null;
   }, [portal]);
 
   useEffect(() => {
@@ -83,19 +87,13 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     }
     setLoading(true);
     try {
-      const res = await apiFetch<{ message: string }>(null, '/api/auth/send-otp', {
-        method: 'POST',
-        body: JSON.stringify({
-          mobile: otpMobile.trim(),
-          purpose,
-          audience: purpose === 'reset_password' ? 'account' : portal,
-        }),
-      });
+      const { sendPhoneCode } = await import('../lib/phoneCode.ts');
+      confirmationRef.current = await sendPhoneCode(otpMobile.trim(), verifierRef);
       setOtpSent(true);
       setOtpVerified(false);
-      setNotice(res.message || 'We sent a 6-digit code by text. It expires in 5 minutes.');
+      setNotice('We sent a 6-digit code by text. It expires in a few minutes.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send OTP.');
+      setError(err instanceof Error ? err.message : 'Failed to send the code.');
     } finally {
       setLoading(false);
     }
@@ -103,16 +101,22 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
 
   const handleVerifyOtp = async (purpose: 'register' | 'reset_password') => {
     setError(null);
+    if (!confirmationRef.current) {
+      setError('Request a code first.');
+      return;
+    }
     setLoading(true);
     try {
-      await apiFetch(null, '/api/auth/verify-otp', {
+      const { confirmPhoneCode } = await import('../lib/phoneCode.ts');
+      const idToken = await confirmPhoneCode(confirmationRef.current, otpCode);
+      await apiFetch(null, '/api/auth/verify-firebase', {
         method: 'POST',
-        body: JSON.stringify({ mobile: otpMobile.trim(), otp: otpCode.trim(), purpose }),
+        body: JSON.stringify({ mobile: otpMobile.trim(), id_token: idToken, purpose }),
       });
       setOtpVerified(true);
       setNotice('Mobile number verified.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'OTP verification failed.');
+      setError(err instanceof Error ? err.message : 'The code could not be checked.');
     } finally {
       setLoading(false);
     }
@@ -242,6 +246,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
 
   return (
     <div className="max-w-2xl mx-auto my-8 px-4">
+      <div id="firebase-recaptcha" />
       <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-100">
           <div>

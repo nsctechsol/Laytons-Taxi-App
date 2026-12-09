@@ -18,6 +18,7 @@ import {
 } from '../db.ts';
 import { broadcastToAdmins } from '../realtime.ts';
 import { normalizeMobile, sendVerificationSms, smsConfigured } from '../sms.ts';
+import { phoneFromFirebaseToken } from '../firebasePhone.ts';
 
 const router = express.Router();
 
@@ -163,6 +164,43 @@ router.post('/send-otp', rateLimit(8, 60_000), async (req, res) => {
     message: 'We sent a 6-digit code by text. It expires in 5 minutes.',
     expires_in_sec: 300,
   });
+});
+
+function markPhoneVerified(mobile: string, purpose: string): void {
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  db.prepare(
+    `INSERT INTO otp_verifications (mobile, purpose, otp_hash, expires_at, verified_at)
+     VALUES (?, ?, ?, ?, datetime('now'))`
+  ).run(mobile, purpose, crypto.randomBytes(32).toString('hex'), expiresAt);
+}
+
+// Firebase sends the code. This only records that the phone was confirmed.
+router.post('/verify-firebase', rateLimit(15, 60_000), async (req, res) => {
+  const purpose = String(req.body.purpose || 'register');
+  const typed = normalizeMobile(String(req.body.mobile || ''));
+  const idToken = String(req.body.id_token || '');
+  if (!['register', 'reset_password'].includes(purpose) || !typed || !idToken) {
+    res.status(400).json({ error: 'Phone number and the verification are required.' });
+    return;
+  }
+  try {
+    const confirmed = normalizeMobile(await phoneFromFirebaseToken(idToken));
+    if (!confirmed || confirmed !== typed) {
+      res.status(400).json({ error: 'The code was for a different phone number.' });
+      return;
+    }
+    if (purpose === 'reset_password') {
+      const exists = db.prepare('SELECT id FROM users WHERE mobile = ? OR mobile = ?').get(confirmed, String(req.body.mobile || '').trim());
+      if (!exists) {
+        res.status(404).json({ error: 'No account found with that mobile number.' });
+        return;
+      }
+    }
+    markPhoneVerified(confirmed, purpose);
+    res.json({ ok: true, verified: true });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'The phone check was not accepted.' });
+  }
 });
 
 // 2. Verify OTP
@@ -598,21 +636,13 @@ router.post('/login', rateLimit(15, 60_000), (req, res) => {
 router.post('/reset-password', rateLimit(8, 60_000), (req, res) => {
   const typed = String(req.body.mobile || '').trim();
   const mobile = normalizeMobile(typed) || '';
-  const otp = String(req.body.otp || '').trim();
   const newPassword = String(req.body.new_password || '');
-  if (!mobile || !otp || newPassword.length < 6) {
-    res.status(400).json({ error: 'Mobile, OTP, and a new password (min 6 chars) are required.' });
+  if (!mobile || newPassword.length < 6) {
+    res.status(400).json({ error: 'Mobile and a new password (min 6 chars) are required.' });
     return;
   }
-
-  const record = db
-    .prepare(
-      `SELECT * FROM otp_verifications WHERE mobile = ? AND purpose = 'reset_password' AND verified_at IS NULL ORDER BY id DESC LIMIT 1`
-    )
-    .get(mobile) as { id: number; otp_hash: string; expires_at: string } | undefined;
-
-  if (!record || hashOtp(otp, mobile) !== record.otp_hash || new Date(record.expires_at).getTime() < Date.now()) {
-    res.status(400).json({ error: 'Invalid or expired reset OTP.' });
+  if (!hasVerifiedOtp(mobile, 'reset_password')) {
+    res.status(400).json({ error: 'Verify the code sent to your phone first.' });
     return;
   }
 
@@ -623,7 +653,6 @@ router.post('/reset-password', rateLimit(8, 60_000), (req, res) => {
   }
 
   db.transaction(() => {
-    db.prepare("UPDATE otp_verifications SET verified_at = datetime('now') WHERE id = ?").run(record.id);
     db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(
       hashPassword(newPassword),
       user.id

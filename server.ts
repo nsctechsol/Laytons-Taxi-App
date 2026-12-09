@@ -17,6 +17,7 @@ import driverRoutes from './server/routes/driver.ts';
 import adminRoutes from './server/routes/admin.ts';
 import mapRoutes from './server/routes/map.ts';
 import { mapReverse, mapRoute, mapSearch, resolveMapCenter, searchContext } from './server/map/index.ts';
+import { firebaseWebConfig } from './server/firebasePhone.ts';
 
 initDatabase();
 
@@ -118,6 +119,10 @@ app.get('/api/files/documents/:filename', requireAuth, (req: AuthedRequest, res)
     return;
   }
   res.sendFile(fullPath);
+});
+
+app.get('/api/public/firebase', (_req, res) => {
+  res.json(firebaseWebConfig());
 });
 
 // Public safe platform config (never leaks fcm_server_key or DB credentials)

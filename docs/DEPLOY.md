@@ -27,7 +27,7 @@ cd /opt/laytons-taxi
 sudo bash deploy/set-sms.sh
 ```
 
-The script asks for the Twilio Account SID, Auth Token, and the Canadian phone number you bought. Type them in the server terminal. Do not paste them into chat. A trial account can text only numbers you verified inside Twilio. Upgrade the account and buy a local number before public registration. A local number is about $1.15 a month, and each code to a Canadian phone is about $0.015 to $0.017. The script restarts the site.
+Registration codes are sent by Firebase Phone Authentication. Create a Firebase project, turn on Phone sign-in, attach the Blaze billing plan, allow Canada under SMS region policy, and add `laytonstaxi.ca` as an authorized domain. Then run `sudo bash deploy/set-firebase.sh` and type the web app config from Project settings. Do not paste it into chat. Canada texts are about $0.01 each, and the first 10 texts each day are free. The script restarts the site.
 
 ## iPhone
 
