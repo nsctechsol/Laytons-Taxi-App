@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
 import { CheckCircle2, FileText, KeyRound, Lock, Phone, ShieldCheck, Upload, User } from 'lucide-react';
 import { apiFetch, savePortalSession } from '../lib/api.ts';
+import { PhoneEntry, dialFor, toE164 } from './PhoneEntry.tsx';
 import type { AuthUser, PortalRole, VehicleCategory } from '../types.ts';
 
 interface AuthPanelProps {
@@ -21,10 +22,12 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
   const [loginPassword, setLoginPassword] = useState('');
 
   // Shared OTP state
-  const [otpMobile, setOtpMobile] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  const [phoneIso, setPhoneIso] = useState('CA');
+  const [phoneDigits, setPhoneDigits] = useState('');
+  const [loginEmail, setLoginEmail] = useState('');
   const confirmationRef = useRef<ConfirmationResult | null>(null);
   const verifierRef = useRef<RecaptchaVerifier | null>(null);
 
@@ -81,14 +84,19 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
   const handleSendOtp = async (purpose: 'register' | 'reset_password') => {
     setError(null);
     setNotice(null);
-    if (!otpMobile.trim()) {
-      setError('Enter your mobile number first.');
+    if (!phoneDigits.trim()) {
+      setError(dialFor(phoneIso) === '+1' ? 'Enter the 10-digit mobile number.' : 'Enter your mobile number.');
       return;
     }
+    if (dialFor(phoneIso) === '+1' && phoneDigits.length !== 10) {
+      setError('Enter the 10-digit mobile number.');
+      return;
+    }
+    const mobile = toE164(phoneIso, phoneDigits);
     setLoading(true);
     try {
       const { sendPhoneCode } = await import('../lib/phoneCode.ts');
-      confirmationRef.current = await sendPhoneCode(otpMobile.trim(), verifierRef);
+      confirmationRef.current = await sendPhoneCode(mobile, verifierRef);
       setOtpSent(true);
       setOtpVerified(false);
       setNotice('We sent a 6-digit code by text. It expires in a few minutes.');
@@ -109,9 +117,10 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     try {
       const { confirmPhoneCode } = await import('../lib/phoneCode.ts');
       const idToken = await confirmPhoneCode(confirmationRef.current, otpCode);
+      const mobile = toE164(phoneIso, phoneDigits);
       await apiFetch(null, '/api/auth/verify-firebase', {
         method: 'POST',
-        body: JSON.stringify({ mobile: otpMobile.trim(), id_token: idToken, purpose }),
+        body: JSON.stringify({ mobile, id_token: idToken, purpose }),
       });
       setOtpVerified(true);
       setNotice('Mobile number verified.');
@@ -125,11 +134,21 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const phone = toE164(phoneIso, phoneDigits);
+    const id = portal === 'admin' ? identifier.trim() : loginEmail.trim() || phone;
+    if (!id) {
+      setError(portal === 'admin' ? 'Enter your email.' : 'Enter your 10-digit mobile number or email.');
+      return;
+    }
+    if (portal !== 'admin' && !loginEmail.trim() && dialFor(phoneIso) === '+1' && phoneDigits.length !== 10) {
+      setError('Enter the 10-digit mobile number.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await apiFetch<{ token: string; user: AuthUser }>(null, '/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ identifier, password: loginPassword, role: portal }),
+        body: JSON.stringify({ identifier: id, password: loginPassword, role: portal }),
       });
       savePortalSession(portal, res.token, res.user);
       onAuthenticated(res.user, res.token);
@@ -151,7 +170,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     try {
       const fd = new FormData();
       fd.append('full_name', fullName);
-      fd.append('mobile', otpMobile.trim());
+      fd.append('mobile', toE164(phoneIso, phoneDigits));
       if (email) fd.append('email', email);
       fd.append('password', password);
       fd.append('confirm_password', confirmPassword);
@@ -188,7 +207,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     try {
       const fd = new FormData();
       fd.append('full_name', fullName);
-      fd.append('mobile', otpMobile.trim());
+      fd.append('mobile', toE164(phoneIso, phoneDigits));
       fd.append('email', email);
       fd.append('password', password);
       fd.append('nationality', nationality);
@@ -229,11 +248,11 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     try {
       const res = await apiFetch<{ message: string }>(null, '/api/auth/reset-password', {
         method: 'POST',
-        body: JSON.stringify({ mobile: otpMobile.trim(), otp: otpCode.trim(), new_password: newPassword }),
+        body: JSON.stringify({ mobile: toE164(phoneIso, phoneDigits), otp: otpCode.trim(), new_password: newPassword }),
       });
       setNotice(res.message);
       setMode('login');
-      setIdentifier(otpMobile.trim());
+      setIdentifier(toE164(phoneIso, phoneDigits));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Password reset failed.');
     } finally {
@@ -307,19 +326,44 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Mobile Number or Email
+                {portal === 'admin' ? 'Email' : 'Mobile number'}
               </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  required
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={portal === 'admin' ? 'admin@laytonstaxi.com' : '+1 902 555 0100'}
-                  className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
-                />
-              </div>
+              {portal === 'admin' ? (
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    required
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="admin@laytonstaxi.com"
+                    className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <PhoneEntry
+                    iso={phoneIso}
+                    digits={phoneDigits}
+                    onIso={(iso) => {
+                      setPhoneIso(iso);
+                      setPhoneDigits('');
+                    }}
+                    onDigits={setPhoneDigits}
+                    required={!loginEmail.trim()}
+                  />
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700">Or email</label>
+                    <input
+                      type="email"
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="name@email.com"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -363,15 +407,20 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
         {mode === 'reset' && (
           <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Registered Mobile Number</label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  required
-                  value={otpMobile}
-                  onChange={(e) => setOtpMobile(e.target.value)}
-                  placeholder="+1 902 555 0100"
-                  className="flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Registered mobile number</label>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                <PhoneEntry
+                  iso={phoneIso}
+                  digits={phoneDigits}
+                  onIso={(iso) => {
+                    setPhoneIso(iso);
+                    setPhoneDigits('');
+                    setOtpVerified(false);
+                  }}
+                  onDigits={(digits) => {
+                    setPhoneDigits(digits);
+                    setOtpVerified(false);
+                  }}
                 />
                 <button
                   type="button"
@@ -446,23 +495,25 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   </span>
                 )}
               </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  required
-                  value={otpMobile}
-                  onChange={(e) => {
-                    setOtpMobile(e.target.value);
+              <div className="flex flex-col gap-2">
+                <PhoneEntry
+                  iso={phoneIso}
+                  digits={phoneDigits}
+                  onIso={(iso) => {
+                    setPhoneIso(iso);
+                    setPhoneDigits('');
                     setOtpVerified(false);
                   }}
-                  placeholder="+1 902 555 0100"
-                  className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+                  onDigits={(digits) => {
+                    setPhoneDigits(digits);
+                    setOtpVerified(false);
+                  }}
                 />
                 <button
                   type="button"
                   onClick={() => void handleSendOtp('register')}
                   disabled={loading}
-                  className="px-4 py-2 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
+                  className="self-start px-4 py-2 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
                 >
                   {otpSent ? 'Resend code' : 'Text me the code'}
                 </button>
@@ -587,23 +638,25 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   </span>
                 )}
               </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  required
-                  value={otpMobile}
-                  onChange={(e) => {
-                    setOtpMobile(e.target.value);
+              <div className="flex flex-col gap-2">
+                <PhoneEntry
+                  iso={phoneIso}
+                  digits={phoneDigits}
+                  onIso={(iso) => {
+                    setPhoneIso(iso);
+                    setPhoneDigits('');
                     setOtpVerified(false);
                   }}
-                  placeholder="+1 902 555 0100"
-                  className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+                  onDigits={(digits) => {
+                    setPhoneDigits(digits);
+                    setOtpVerified(false);
+                  }}
                 />
                 <button
                   type="button"
                   onClick={() => void handleSendOtp('register')}
                   disabled={loading}
-                  className="px-4 py-2 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
+                  className="self-start px-4 py-2 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
                 >
                   {otpSent ? 'Resend code' : 'Text me the code'}
                 </button>
