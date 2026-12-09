@@ -119,7 +119,7 @@ router.post('/send-otp', rateLimit(8, 60_000), async (req, res) => {
 
   if (!smsConfigured()) {
     res.status(503).json({
-      error: 'Text verification is not connected yet. The office still needs to add the Talky key.',
+      error: 'Text verification is not connected yet. The office still needs to add the Twilio number.',
     });
     return;
   }
@@ -142,13 +142,15 @@ router.post('/send-otp', rateLimit(8, 60_000), async (req, res) => {
     await sendVerificationSms(mobile, code, label);
   } catch (err) {
     db.prepare('DELETE FROM otp_verifications WHERE id = ?').run(inserted.lastInsertRowid);
-    const outOfCredit = err instanceof Error && err.message === 'OUT_OF_CREDIT';
-    console.error('Verification text failed:', outOfCredit ? 'out of credit' : err instanceof Error ? err.message : 'unknown');
-    res.status(502).json({
-      error: outOfCredit
-        ? 'The text account is out of credit. Add funds at talky.ca, then try again.'
-        : 'The text message could not be sent. Check the number and try again.',
-    });
+    const reason = err instanceof Error ? err.message : 'unknown';
+    console.error('Verification text failed:', reason);
+    const error =
+      reason === 'OUT_OF_CREDIT'
+        ? 'The Twilio account is out of credit. Add funds in the Twilio console, then try again.'
+        : reason === 'TRIAL_UNVERIFIED'
+          ? 'This Twilio account is still a trial, so it can text only numbers verified inside Twilio. Upgrade the account, then try again.'
+          : 'The text message could not be sent. Check the number and try again.';
+    res.status(502).json({ error });
     return;
   }
 

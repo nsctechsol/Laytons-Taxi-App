@@ -2089,7 +2089,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Phone verification</label>
                 <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
-                  Registration codes are sent by text through Talky and are never shown on the page. The server uses the Talky key saved in its environment file.
+                  Registration codes are sent by text through Twilio and are never shown on the page. The server uses the Twilio number saved in its environment file.
                 </p>
               </div>
             </div>

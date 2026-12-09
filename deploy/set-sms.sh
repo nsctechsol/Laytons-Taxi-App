@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Save the Talky text-message key on this server and restart Layton's Taxi.
-# The key is typed here and is not printed back.
+# Save Twilio text-message keys on this server and restart Layton's Taxi.
+# The values are typed here and are not printed back.
 # Usage: sudo bash deploy/set-sms.sh
 
 set -euo pipefail
@@ -16,22 +16,37 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-echo "In Talky, open API Keys and create a key that can send texts."
-echo "Type that key here. It stays on this server."
+echo "From the Twilio console home, copy the Account SID and Auth Token."
+echo "Also copy the Canadian phone number you bought, including +1."
+echo "Type them here. They stay on this server."
 echo
-read -r -s -p "Talky API key: " KEY
+read -r -p "Twilio Account SID: " SID
+read -r -s -p "Twilio Auth Token: " TOKEN
 echo
+read -r -p "Twilio phone number (example +19025550199): " FROM
 
-if [[ ! "$KEY" =~ ^tk_[^[:space:]]{16,}$ ]]; then
-  echo "The key should start with tk_ and have no spaces."
+if [[ ! "$SID" =~ ^AC[0-9a-fA-F]{32}$ ]]; then
+  echo "The Account SID should start with AC and be 34 characters."
+  exit 1
+fi
+if [[ ${#TOKEN} -lt 16 || "$TOKEN" == *$'\n'* ]]; then
+  echo "The auth token does not look valid."
+  exit 1
+fi
+if [[ ! "$FROM" =~ ^\+[1-9][0-9]{7,14}$ ]]; then
+  echo "The phone number must include the country code, like +19025550199."
   exit 1
 fi
 
-python3 - "$ENV_FILE" "$KEY" <<'PY'
+python3 - "$ENV_FILE" "$SID" "$TOKEN" "$FROM" <<'PY'
 import sys
-path, key = sys.argv[1:3]
-keep = {"TALKY_API_KEY": key}
-drop = {"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"}
+path, sid, token, from_number = sys.argv[1:5]
+keep = {
+    "TWILIO_ACCOUNT_SID": sid,
+    "TWILIO_AUTH_TOKEN": token,
+    "TWILIO_FROM_NUMBER": from_number,
+}
+drop = {"TALKY_API_KEY"}
 seen = set()
 lines = []
 with open(path, encoding="utf-8") as handle:
@@ -54,6 +69,7 @@ with open(path, "w", encoding="utf-8") as handle:
 PY
 
 chmod 600 "$ENV_FILE"
-unset KEY
+unset SID TOKEN FROM
 systemctl restart laytons-taxi
-echo "Talky is connected. Register again and the code will arrive by text."
+echo "Twilio is connected. A trial account only texts numbers you verified in Twilio."
+echo "Upgrade the account before customers and drivers register. Then send one code to test."
