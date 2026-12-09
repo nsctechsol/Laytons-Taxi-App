@@ -24,7 +24,6 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
-  const [sandboxOtp, setSandboxOtp] = useState<string | null>(null);
 
   // Customer Register fields
   const [fullName, setFullName] = useState('');
@@ -79,25 +78,19 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
   const handleSendOtp = async (purpose: 'register' | 'reset_password') => {
     setError(null);
     setNotice(null);
-    setSandboxOtp(null);
     if (!otpMobile.trim()) {
       setError('Enter your mobile number first.');
       return;
     }
     setLoading(true);
     try {
-      const res = await apiFetch<{ message: string; sandbox_otp?: string }>(null, '/api/auth/send-otp', {
+      const res = await apiFetch<{ message: string }>(null, '/api/auth/send-otp', {
         method: 'POST',
         body: JSON.stringify({ mobile: otpMobile.trim(), purpose }),
       });
       setOtpSent(true);
       setOtpVerified(false);
-      if (res.sandbox_otp) {
-        setSandboxOtp(res.sandbox_otp);
-        setNotice(`Verification code sent. Sandbox OTP: ${res.sandbox_otp}`);
-      } else {
-        setNotice(res.message);
-      }
+      setNotice(res.message || 'We sent a 6-digit code by text. It expires in 5 minutes.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send OTP.');
     } finally {
@@ -378,14 +371,9 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   disabled={loading}
                   className="px-4 py-2.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                 >
-                  Send OTP
+                  Text me the code
                 </button>
               </div>
-              {sandboxOtp && (
-                <p className="mt-1.5 text-xs text-amber-700 font-mono-num">
-                  Sandbox verification code: {sandboxOtp}
-                </p>
-              )}
             </div>
 
             {otpSent && (
@@ -468,7 +456,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   disabled={loading}
                   className="px-4 py-2 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
                 >
-                  {otpSent ? 'Resend OTP' : 'Send OTP'}
+                  {otpSent ? 'Resend code' : 'Text me the code'}
                 </button>
               </div>
               {otpSent && !otpVerified && (
@@ -609,7 +597,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   disabled={loading}
                   className="px-4 py-2 rounded-lg bg-amber-500 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
                 >
-                  {otpSent ? 'Resend OTP' : 'Send OTP'}
+                  {otpSent ? 'Resend code' : 'Text me the code'}
                 </button>
               </div>
               {otpSent && !otpVerified && (

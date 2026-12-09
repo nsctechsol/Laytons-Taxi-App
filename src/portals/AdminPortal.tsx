@@ -2087,15 +2087,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">OTP Verification Mode</label>
-                <select
-                  value={settingsForm.otp_mode || 'sandbox'}
-                  onChange={(e) => setSettingsForm({ ...settingsForm, otp_mode: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
-                >
-                  <option value="sandbox">Sandbox (Display OTP on screen for testing)</option>
-                  <option value="production">Production SMS Gateway</option>
-                </select>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Phone verification</label>
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
+                  Registration codes are sent by text message and are never shown on the page. The server uses the Twilio number saved in its environment file.
+                </p>
               </div>
             </div>
 

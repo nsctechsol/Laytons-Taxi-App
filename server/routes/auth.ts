@@ -11,13 +11,13 @@ import {
 import {
   createNotification,
   db,
-  getSettingsMap,
   hashPassword,
   logActivity,
   uploadsDir,
   verifyPassword,
 } from '../db.ts';
 import { broadcastToAdmins } from '../realtime.ts';
+import { normalizeMobile, sendVerificationSms, smsConfigured } from '../sms.ts';
 
 const router = express.Router();
 
@@ -60,7 +60,8 @@ const uploadAny = multer({
 });
 
 function hashOtp(otp: string, mobile: string): string {
-  return crypto.createHash('sha256').update(`${mobile}:${otp}`).digest('hex');
+  const secret = process.env.SESSION_SECRET || 'laytons-dev-otp';
+  return crypto.createHmac('sha256', secret).update(`${mobile}:${otp}`).digest('hex');
 }
 
 function setAuthCookie(res: express.Response, token: string): void {
@@ -73,12 +74,12 @@ function setAuthCookie(res: express.Response, token: string): void {
   });
 }
 
-// 1. Send OTP
-router.post('/send-otp', rateLimit(10, 60_000), (req, res) => {
-  const mobile = String(req.body.mobile || '').trim();
+// 1. Send OTP by text. The live site never returns the code.
+router.post('/send-otp', rateLimit(8, 60_000), async (req, res) => {
+  const mobile = normalizeMobile(String(req.body.mobile || ''));
   const purpose = String(req.body.purpose || 'register') as 'register' | 'login' | 'reset_password';
-  if (!mobile || mobile.length < 7) {
-    res.status(400).json({ error: 'Valid mobile number is required.' });
+  if (!mobile) {
+    res.status(400).json({ error: 'Enter a real mobile number, including the area code.' });
     return;
   }
   if (!['register', 'login', 'reset_password'].includes(purpose)) {
@@ -87,33 +88,77 @@ router.post('/send-otp', rateLimit(10, 60_000), (req, res) => {
   }
 
   if (purpose === 'reset_password') {
-    const exists = db.prepare('SELECT id FROM users WHERE mobile = ?').get(mobile);
+    const typed = String(req.body.mobile || '').trim();
+    const exists = db.prepare('SELECT id FROM users WHERE mobile = ? OR mobile = ?').get(mobile, typed);
     if (!exists) {
       res.status(404).json({ error: 'No account found with that mobile number.' });
       return;
     }
   }
 
+  const recent = db
+    .prepare(
+      `SELECT id FROM otp_verifications
+       WHERE mobile = ? AND created_at > datetime('now', '-30 seconds')`
+    )
+    .get(mobile);
+  if (recent) {
+    res.status(429).json({ error: 'A code was just sent. Wait 30 seconds before asking for another.' });
+    return;
+  }
+  const hourCount = db
+    .prepare(
+      `SELECT COUNT(*) as c FROM otp_verifications
+       WHERE mobile = ? AND created_at > datetime('now', '-1 hour')`
+    )
+    .get(mobile) as { c: number };
+  if (hourCount.c >= 5) {
+    res.status(429).json({ error: 'Too many codes were sent to this number. Try again in an hour.' });
+    return;
+  }
+
+  const deliverByText = smsConfigured() || process.env.NODE_ENV === 'production';
+  if (deliverByText && !smsConfigured()) {
+    res.status(503).json({
+      error: 'Text verification is not connected yet. The office still needs to add the text-message account.',
+    });
+    return;
+  }
+
   const code = String(crypto.randomInt(100000, 999999));
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-  db.prepare(
-    'INSERT INTO otp_verifications (mobile, purpose, otp_hash, expires_at) VALUES (?, ?, ?, ?)'
-  ).run(mobile, purpose, hashOtp(code, mobile), expiresAt);
+  const inserted = db
+    .prepare('INSERT INTO otp_verifications (mobile, purpose, otp_hash, expires_at) VALUES (?, ?, ?, ?)')
+    .run(mobile, purpose, hashOtp(code, mobile), expiresAt);
 
-  const settings = getSettingsMap();
-  const isSandbox = settings.otp_mode !== 'production';
+  if (deliverByText) {
+    try {
+      await sendVerificationSms(mobile, code);
+    } catch (err) {
+      db.prepare('DELETE FROM otp_verifications WHERE id = ?').run(inserted.lastInsertRowid);
+      console.error('Verification text failed:', err instanceof Error ? err.message : 'unknown');
+      res.status(502).json({ error: 'The text message could not be sent. Check the number and try again.' });
+      return;
+    }
+    res.json({
+      ok: true,
+      message: 'We sent a 6-digit code by text. It expires in 5 minutes.',
+      expires_in_sec: 300,
+    });
+    return;
+  }
 
   res.json({
     ok: true,
     message: 'Verification code dispatched.',
     expires_in_sec: 300,
-    ...(isSandbox ? { sandbox_otp: code } : {}),
+    sandbox_otp: code,
   });
 });
 
 // 2. Verify OTP
 router.post('/verify-otp', rateLimit(15, 60_000), (req, res) => {
-  const mobile = String(req.body.mobile || '').trim();
+  const mobile = normalizeMobile(String(req.body.mobile || ''));
   const otp = String(req.body.otp || '').trim();
   const purpose = String(req.body.purpose || 'register');
   if (!mobile || !otp) {
@@ -175,7 +220,7 @@ router.post(
   (req, res) => {
     try {
       const fullName = String(req.body.full_name || '').trim();
-      const mobile = String(req.body.mobile || '').trim();
+      const mobile = normalizeMobile(String(req.body.mobile || '')) || '';
       const email = req.body.email ? String(req.body.email).trim() : null;
       const password = String(req.body.password || '');
       const confirmPassword = String(req.body.confirm_password || '');
@@ -280,7 +325,7 @@ router.post(
     try {
       const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
       const fullName = String(req.body.full_name || '').trim();
-      const mobile = String(req.body.mobile || '').trim();
+      const mobile = normalizeMobile(String(req.body.mobile || '')) || '';
       const email = String(req.body.email || '').trim();
       const password = String(req.body.password || '');
       const nationality = String(req.body.nationality || '').trim();
@@ -468,6 +513,7 @@ router.post(
 // 5. Login (Mobile or Email + Password)
 router.post('/login', rateLimit(15, 60_000), (req, res) => {
   const identifier = String(req.body.identifier || req.body.mobile || '').trim();
+  const phone = identifier.includes('@') ? identifier : normalizeMobile(identifier) || identifier;
   const password = String(req.body.password || '');
   const expectedRole = req.body.role ? String(req.body.role) : null;
 
@@ -482,9 +528,9 @@ router.post('/login', rateLimit(15, 60_000), (req, res) => {
        FROM users u
        LEFT JOIN customers c ON c.user_id = u.id
        LEFT JOIN drivers d ON d.user_id = u.id
-       WHERE u.mobile = ? OR u.email = ?`
+       WHERE u.mobile = ? OR u.mobile = ? OR u.email = ?`
     )
-    .get(identifier, identifier) as
+    .get(identifier, phone, identifier) as
     | {
         id: number;
         role: 'customer' | 'driver' | 'admin';
@@ -541,7 +587,8 @@ router.post('/login', rateLimit(15, 60_000), (req, res) => {
 
 // 6. Forgot Password Reset (OTP required)
 router.post('/reset-password', rateLimit(8, 60_000), (req, res) => {
-  const mobile = String(req.body.mobile || '').trim();
+  const typed = String(req.body.mobile || '').trim();
+  const mobile = normalizeMobile(typed) || '';
   const otp = String(req.body.otp || '').trim();
   const newPassword = String(req.body.new_password || '');
   if (!mobile || !otp || newPassword.length < 6) {
@@ -560,7 +607,7 @@ router.post('/reset-password', rateLimit(8, 60_000), (req, res) => {
     return;
   }
 
-  const user = db.prepare('SELECT id FROM users WHERE mobile = ?').get(mobile) as { id: number } | undefined;
+  const user = db.prepare('SELECT id FROM users WHERE mobile = ? OR mobile = ?').get(mobile, typed) as { id: number } | undefined;
   if (!user) {
     res.status(404).json({ error: 'User not found.' });
     return;

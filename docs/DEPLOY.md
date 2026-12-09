@@ -18,6 +18,17 @@ sudo bash deploy/install.sh taxi.example.com
 
 Replace `taxi.example.com` with the real name. Re-run the same command after a later `git pull` to update the server. The database in `data/` and the photos in `uploads/` are left in place.
 
+## Text-message codes
+
+Registration sends a 6-digit code by text. The page does not show the code. On the server, after the site is installed, run:
+
+```bash
+cd /opt/laytons-taxi
+sudo bash deploy/set-sms.sh
+```
+
+The script asks for the Twilio Account SID, Auth Token, and the Twilio phone number. Type them in the server terminal. Do not paste them into chat. A trial Twilio account can text only numbers you verified in Twilio. A paid account can text any Canadian mobile. Then restart is done by the script.
+
 ## iPhone
 
 In the GitHub repository, open Settings → Secrets and variables → Actions → Variables, and add:
