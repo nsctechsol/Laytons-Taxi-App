@@ -86,7 +86,11 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     try {
       const res = await apiFetch<{ message: string }>(null, '/api/auth/send-otp', {
         method: 'POST',
-        body: JSON.stringify({ mobile: otpMobile.trim(), purpose }),
+        body: JSON.stringify({
+          mobile: otpMobile.trim(),
+          purpose,
+          audience: purpose === 'reset_password' ? 'account' : portal,
+        }),
       });
       setOtpSent(true);
       setOtpVerified(false);
@@ -430,7 +434,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-amber-600" />
-                  Mobile Verification (OTP Required)
+                  We'll text a code to this phone
                 </span>
                 {otpVerified && (
                   <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
@@ -556,7 +560,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !otpVerified}
               className="w-full py-2.5 rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
             >
               {loading ? 'Creating Account...' : 'Complete Customer Registration'}
@@ -571,7 +575,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                   <KeyRound className="w-3.5 h-3.5 text-amber-600" />
-                  1. Mobile OTP Verification
+                  1. We'll text a code to this phone
                 </span>
                 {otpVerified && (
                   <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
@@ -811,7 +815,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !otpVerified}
               className="w-full py-3 rounded-lg bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
             >
               {loading ? 'Submitting Application...' : 'Submit Driver Application for Approval'}

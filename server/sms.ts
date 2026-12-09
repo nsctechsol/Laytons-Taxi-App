@@ -19,7 +19,7 @@ export function normalizeMobile(raw: string): string | null {
   return `+${compact}`;
 }
 
-export async function sendVerificationSms(to: string, code: string): Promise<void> {
+export async function sendVerificationSms(to: string, code: string, label = 'account'): Promise<void> {
   const sid = process.env.TWILIO_ACCOUNT_SID || '';
   const token = process.env.TWILIO_AUTH_TOKEN || '';
   const from = process.env.TWILIO_FROM_NUMBER || '';
@@ -30,7 +30,7 @@ export async function sendVerificationSms(to: string, code: string): Promise<voi
   const body = new URLSearchParams({
     To: to,
     From: from,
-    Body: `Layton's Taxi code: ${code}. It expires in 5 minutes. If you did not ask for this, ignore the message.`,
+    Body: `Layton's Taxi ${label} code: ${code}. It expires in 5 minutes. If you did not ask for this, ignore the message.`,
   });
 
   const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {

@@ -117,13 +117,20 @@ router.post('/send-otp', rateLimit(8, 60_000), async (req, res) => {
     return;
   }
 
-  const deliverByText = smsConfigured() || process.env.NODE_ENV === 'production';
-  if (deliverByText && !smsConfigured()) {
+  if (!smsConfigured()) {
     res.status(503).json({
       error: 'Text verification is not connected yet. The office still needs to add the text-message account.',
     });
     return;
   }
+
+  const audience = String(req.body.audience || '');
+  const label =
+    purpose === 'reset_password'
+      ? 'password reset'
+      : audience === 'driver'
+        ? 'driver registration'
+        : 'customer registration';
 
   const code = String(crypto.randomInt(100000, 999999));
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
@@ -131,28 +138,19 @@ router.post('/send-otp', rateLimit(8, 60_000), async (req, res) => {
     .prepare('INSERT INTO otp_verifications (mobile, purpose, otp_hash, expires_at) VALUES (?, ?, ?, ?)')
     .run(mobile, purpose, hashOtp(code, mobile), expiresAt);
 
-  if (deliverByText) {
-    try {
-      await sendVerificationSms(mobile, code);
-    } catch (err) {
-      db.prepare('DELETE FROM otp_verifications WHERE id = ?').run(inserted.lastInsertRowid);
-      console.error('Verification text failed:', err instanceof Error ? err.message : 'unknown');
-      res.status(502).json({ error: 'The text message could not be sent. Check the number and try again.' });
-      return;
-    }
-    res.json({
-      ok: true,
-      message: 'We sent a 6-digit code by text. It expires in 5 minutes.',
-      expires_in_sec: 300,
-    });
+  try {
+    await sendVerificationSms(mobile, code, label);
+  } catch (err) {
+    db.prepare('DELETE FROM otp_verifications WHERE id = ?').run(inserted.lastInsertRowid);
+    console.error('Verification text failed:', err instanceof Error ? err.message : 'unknown');
+    res.status(502).json({ error: 'The text message could not be sent. Check the number and try again.' });
     return;
   }
 
   res.json({
     ok: true,
-    message: 'Verification code dispatched.',
+    message: 'We sent a 6-digit code by text. It expires in 5 minutes.',
     expires_in_sec: 300,
-    sandbox_otp: code,
   });
 });
 
