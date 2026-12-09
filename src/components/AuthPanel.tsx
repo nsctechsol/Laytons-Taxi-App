@@ -59,7 +59,6 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
     setNotice(null);
     setOtpSent(false);
     setOtpVerified(false);
-    setSandboxOtp(null);
   }, [portal]);
 
   useEffect(() => {
