@@ -41,7 +41,10 @@ fi
 
 id -u laytons >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin laytons
 
-if [[ "$ROOT" != "$APP_DIR" ]]; then
+if [[ "$ROOT" == "$APP_DIR" && -d "$APP_DIR/.git" ]]; then
+  # The app directory is owned by the service user, so root must name it safe.
+  git -c safe.directory="$APP_DIR" -C "$APP_DIR" pull --ff-only
+elif [[ "$ROOT" != "$APP_DIR" ]]; then
   mkdir -p "$APP_DIR"
   # Keep the live database and uploaded photos across updates.
   tar -C "$ROOT" \
