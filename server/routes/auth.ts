@@ -179,7 +179,7 @@ router.post(
       const email = req.body.email ? String(req.body.email).trim() : null;
       const password = String(req.body.password || '');
       const confirmPassword = String(req.body.confirm_password || '');
-      const country = String(req.body.country || 'United States').trim();
+      const country = String(req.body.country || 'Canada').trim();
       const city = String(req.body.city || '').trim();
       const otp = req.body.otp ? String(req.body.otp).trim() : '';
 
@@ -625,7 +625,7 @@ router.put('/profile', requireAuth, uploadAny.single('profile_picture'), (req: A
     ).run(fullName, email, profilePic, u.id);
 
     if (u.role === 'customer') {
-      const country = String(req.body.country || 'United States').trim();
+      const country = String(req.body.country || 'Canada').trim();
       const city = String(req.body.city || '').trim();
       db.prepare("UPDATE customers SET country = ?, city = ?, updated_at = datetime('now') WHERE user_id = ?").run(
         country,

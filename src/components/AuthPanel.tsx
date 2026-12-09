@@ -31,8 +31,8 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [country, setCountry] = useState('United States');
-  const [city, setCity] = useState('');
+  const [country, setCountry] = useState('Canada');
+  const [city, setCity] = useState('Truro');
   const [profilePic, setProfilePic] = useState<File | null>(null);
 
   // Driver extra fields
@@ -242,7 +242,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
   };
 
   const portalLabel =
-    portal === 'customer' ? 'Customer Account' : portal === 'driver' ? 'Driver Partner' : 'Operations Admin';
+    portal === 'customer' ? 'Book a ride' : portal === 'driver' ? 'Driver sign in' : 'Dispatch office';
 
   return (
     <div className="max-w-2xl mx-auto my-8 px-4">
@@ -315,7 +315,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={portal === 'admin' ? 'admin@laytonstaxi.com' : '+1 555 010 2030'}
+                  placeholder={portal === 'admin' ? 'admin@laytonstaxi.com' : '+1 902 555 0100'}
                   className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
                 />
               </div>
@@ -335,26 +335,6 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                 />
               </div>
             </div>
-
-            {portal === 'admin' && (
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-semibold text-slate-900">Initial Admin Account:</span>{' '}
-                  <span className="font-mono-num">admin@laytonstaxi.com</span> /{' '}
-                  <span className="font-mono-num">Admin@123456</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIdentifier('admin@laytonstaxi.com');
-                    setLoginPassword('Admin@123456');
-                  }}
-                  className="px-2.5 py-1 rounded-md border border-slate-300 bg-white font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                >
-                  Fill Credentials
-                </button>
-              </div>
-            )}
 
             <div className="flex items-center justify-between pt-2">
               <button
@@ -389,7 +369,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                   required
                   value={otpMobile}
                   onChange={(e) => setOtpMobile(e.target.value)}
-                  placeholder="+1 555 010 2030"
+                  placeholder="+1 902 555 0100"
                   className="flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
                 />
                 <button
@@ -479,7 +459,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                     setOtpMobile(e.target.value);
                     setOtpVerified(false);
                   }}
-                  placeholder="+1 555 234 5678"
+                  placeholder="+1 902 555 0100"
                   className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
                 />
                 <button
@@ -620,7 +600,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                     setOtpMobile(e.target.value);
                     setOtpVerified(false);
                   }}
-                  placeholder="+1 555 888 9900"
+                  placeholder="+1 902 555 0100"
                   className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
                 />
                 <button

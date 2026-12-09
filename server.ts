@@ -127,9 +127,9 @@ app.get('/api/public/config', (_req, res) => {
   res.json({
     app_name: settings.app_name || 'Laytons Taxi',
     app_logo: settings.app_logo || '',
-    currency: settings.currency || 'USD',
+    currency: settings.currency || 'CAD',
     currency_symbol: settings.currency_symbol || '$',
-    country: center.country || settings.country || 'Qatar',
+    country: center.country || settings.country || 'Canada',
     city: center.city || settings.map_city || '',
     default_search_radius_km: Number(settings.default_search_radius_km || '5'),
     driver_request_timeout_sec: Number(settings.driver_request_timeout_sec || '60'),

@@ -53,7 +53,7 @@ export function initDatabase(): void {
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-      country TEXT NOT NULL DEFAULT 'United States',
+      country TEXT NOT NULL DEFAULT 'Canada',
       city TEXT NOT NULL DEFAULT '',
       average_rating REAL NOT NULL DEFAULT 5.0,
       total_rides INTEGER NOT NULL DEFAULT 0,
@@ -366,14 +366,14 @@ export function initDatabase(): void {
   const defaultSettings: Record<string, string> = {
     app_name: 'LAYTONS TAXI',
     app_logo: '',
-    currency: 'USD',
+    currency: 'CAD',
     currency_symbol: '$',
-    country: 'Qatar',
-    map_city: 'Doha',
-    map_country_iso2: 'QA',
-    map_center_lat: '25.2854',
-    map_center_lng: '51.5310',
-    map_default_zoom: '13',
+    country: 'Canada',
+    map_city: 'Truro',
+    map_country_iso2: 'CA',
+    map_center_lat: '45.3649',
+    map_center_lng: '-63.2806',
+    map_default_zoom: '14',
     default_search_radius_km: '5',
     driver_request_timeout_sec: '60',
     gps_update_interval_sec: '4',
@@ -394,6 +394,21 @@ export function initDatabase(): void {
   const insertSetting = db.prepare('INSERT OR IGNORE INTO admin_settings (setting_key, setting_value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaultSettings)) {
     insertSetting.run(k, v);
+  }
+  const relocate: Array<[string, string, string]> = [
+    ['currency', 'USD', 'CAD'],
+    ['country', 'Qatar', 'Canada'],
+    ['map_city', 'Doha', 'Truro'],
+    ['map_country_iso2', 'QA', 'CA'],
+    ['map_center_lat', '25.2854', '45.3649'],
+    ['map_center_lng', '51.5310', '-63.2806'],
+    ['map_default_zoom', '13', '14'],
+  ];
+  const moveSetting = db.prepare(
+    `UPDATE admin_settings SET setting_value = ? WHERE setting_key = ? AND setting_value = ?`
+  );
+  for (const [key, from, to] of relocate) {
+    moveSetting.run(to, key, from);
   }
   db.prepare(
     `UPDATE admin_settings SET setting_value = 'LAYTONS TAXI' WHERE setting_key = 'app_name' AND setting_value = 'Aidh Taxi App'`

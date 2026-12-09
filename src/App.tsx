@@ -18,10 +18,10 @@ import type { AuthUser, PlatformConfig, PortalRole } from './types.ts';
 const DEFAULT_CONFIG: PlatformConfig = {
   app_name: 'LAYTONS TAXI',
   app_logo: '',
-  currency: 'USD',
+  currency: 'CAD',
   currency_symbol: '$',
-  country: 'Qatar',
-  city: 'Doha',
+  country: 'Canada',
+  city: 'Truro',
   default_search_radius_km: 5,
   driver_request_timeout_sec: 60,
   gps_update_interval_sec: 4,
@@ -34,12 +34,12 @@ const DEFAULT_CONFIG: PlatformConfig = {
   map_tile_url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   map_tile_attribution: '© OpenStreetMap contributors',
   map_tile_max_zoom: 19,
-  map_center_lat: 25.2854,
-  map_center_lng: 51.531,
-  map_default_zoom: 13,
-  map_city: 'Doha',
-  map_country: 'Qatar',
-  map_country_iso2: 'QA',
+  map_center_lat: 45.3649,
+  map_center_lng: -63.2806,
+  map_default_zoom: 14,
+  map_city: 'Truro',
+  map_country: 'Canada',
+  map_country_iso2: 'CA',
 };
 
 const APP_ROLE_KEY = 'aidh_app_role';
@@ -64,10 +64,10 @@ function writeAppRole(role: AppRole | null): void {
 }
 
 const ROUTE_LABEL: Record<AppRoute, string> = {
-  home: 'Platform home',
-  customer: 'Customer web app',
-  driver: 'Driver Android app',
-  admin: 'Admin console',
+  home: 'Truro, Nova Scotia',
+  customer: 'Book a ride',
+  driver: 'Driver',
+  admin: 'Dispatch office',
 };
 
 export default function App() {
@@ -207,7 +207,7 @@ export default function App() {
           type="button"
           onClick={() => (native ? switchRole() : navigate('home'))}
           className="flex shrink-0 items-center gap-2.5 cursor-pointer group"
-          title={native ? 'Choose customer or driver' : 'Back to platform home'}
+          title={native ? 'Choose customer or driver' : 'Layton’s Taxi home'}
         >
           <AidhBrandMark logoUrl={config.app_logo} className="h-8 w-8 shadow-sm" />
           <div className="text-left leading-tight">
@@ -230,10 +230,10 @@ export default function App() {
               type="button"
               onClick={() => (native ? switchRole() : navigate('home'))}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
-              title={native ? 'Switch between customer and driver' : 'All apps'}
+              title={native ? 'Switch between customer and driver' : 'Back to the home page'}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
-              {native ? 'Switch' : 'Apps'}
+              {native ? 'Switch' : 'Home'}
             </button>
           )}
           <PWAInstallButton />

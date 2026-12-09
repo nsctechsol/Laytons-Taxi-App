@@ -182,7 +182,7 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
     return;
   }
 
-  const bookingCode = `AIDH-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const bookingCode = `LT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
   const createdRideId = db.transaction(() => {
     const rideRes = db

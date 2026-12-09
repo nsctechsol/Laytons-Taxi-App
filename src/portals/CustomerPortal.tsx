@@ -94,7 +94,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
   const [profileName, setProfileName] = useState(user.full_name);
   const [profileEmail, setProfileEmail] = useState(user.email || '');
   const [profileCity, setProfileCity] = useState('');
-  const [profileCountry, setProfileCountry] = useState('United States');
+  const [profileCountry, setProfileCountry] = useState('Canada');
   const [profileSaved, setProfileSaved] = useState<string | null>(null);
 
   const sym = config.currency_symbol || '$';
@@ -196,7 +196,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
       setProfileEmail(res.user.email || '');
       if (res.profile) {
         setProfileCity(res.profile.city || '');
-        setProfileCountry(res.profile.country || 'United States');
+        setProfileCountry(res.profile.country || 'Canada');
       }
     } catch {
       // ignore

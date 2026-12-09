@@ -74,15 +74,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ config, onDone, dura
         </div>
 
         <p className="mt-4 text-[10px] font-medium text-slate-400">
-          {config.map_city || config.city || 'Doha'}, {config.map_country || config.country || 'Qatar'}
+          {config.map_city || config.city || 'Truro'}, {config.map_country || config.country || 'Canada'}
         </p>
-      </div>
-
-      <div className="absolute bottom-8 flex flex-col items-center gap-1">
-        <span className="text-[9px] font-semibold uppercase tracking-[0.3em] text-slate-500">
-          ATLAS map engine
-        </span>
-        <span className="text-[9px] text-slate-600">Self-hosted maps · no Google Maps</span>
       </div>
     </div>
   );

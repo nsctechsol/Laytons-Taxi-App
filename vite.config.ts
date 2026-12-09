@@ -17,7 +17,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'Laytons Taxi',
           short_name: 'Laytons Taxi',
-          description: 'Ride booking, driver dispatch and fleet administration with the self-hosted ATLAS map engine.',
+          description: 'Book a Layton’s Taxi ride in Truro, Nova Scotia.',
           theme_color: '#0f172a',
           background_color: '#0b1220',
           display: 'standalone',

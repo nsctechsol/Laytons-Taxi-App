@@ -2099,19 +2099,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </div>
             </div>
 
-            {/* ATLAS · Map & Location */}
             <div className="pt-4 border-t border-slate-200 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">Map &amp; Location</h3>
                   <p className="text-xs text-slate-500">
-                    Customer app, driver Android app and this console all centre on this city.
-                    Served by the built-in ATLAS engine — no Google Maps or third-party map API.
+                    Bookings, drivers, and this office all use this city as the map center.
                   </p>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
                   <MapIcon className="w-3.5 h-3.5" />
-                  ATLAS · self-hosted
+                  Truro map
                 </span>
               </div>
 
@@ -2233,7 +2231,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="streets">Street map — real OpenStreetMap tiles</option>
-                    <option value="atlas">Self-hosted — ATLAS vector map (works offline)</option>
+                    <option value="atlas">Built-in map (works without internet)</option>
                   </select>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                     Street map needs internet on each device and loads tiles from the URL below. The
@@ -2315,7 +2313,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   <ul className="mt-2 space-y-1.5">
                     <li className="flex items-center justify-between gap-2">
                       <span>Engine</span>
-                      <span className="font-mono-num text-slate-900">ATLAS v{mapStatus?.version || '1.0'}</span>
+                      <span className="font-mono-num text-slate-900">v{mapStatus?.version || '1.0'}</span>
                     </li>
                     <li className="flex items-center justify-between gap-2">
                       <span>Places indexed</span>
@@ -2361,7 +2359,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Map Data Attribution</label>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                  <p className="font-semibold text-slate-900">ATLAS · owned vector map</p>
+                  <p className="font-semibold text-slate-900">Map data</p>
                   <p className="text-slate-600 mt-0.5">
                     Base geography © Natural Earth (public domain), place index © GeoNames (CC BY 4.0).
                     Street fabric is generated and served by this installation.

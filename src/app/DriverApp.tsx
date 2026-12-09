@@ -96,12 +96,12 @@ export const DriverApp: React.FC<DriverAppProps> = ({
                   </p>
                 </div>
                 <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 text-[9px] font-semibold text-slate-300">
-                  <Car className="w-3 h-3" /> Android
+                  <Car className="w-3 h-3" /> Driver
                 </span>
               </div>
               <p className="relative mt-3 text-[11px] leading-relaxed text-slate-400">
-                Sign in to go online, receive dispatched rides and share your GPS with the
-                dispatch engine in {config.map_city || config.city || 'your city'}.
+                Sign in to go online, take rides, and share your location with the office
+                in {config.map_city || config.city || 'Truro'}.
               </p>
             </div>
 
