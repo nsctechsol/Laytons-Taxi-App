@@ -48,6 +48,8 @@ export async function sendVerificationSms(to: string, code: string, label = 'acc
     twilioCode = 0;
   }
 
+  // 572006: a trial account only accepts a Twilio sample template, not our own wording.
+  if (twilioCode === 572006) throw new Error('TRIAL_TEMPLATE');
   // 21608: a trial account may text only numbers verified inside Twilio.
   if (twilioCode === 21608) throw new Error('TRIAL_UNVERIFIED');
   // 20005: the Twilio account is not active, often because the balance is empty.
