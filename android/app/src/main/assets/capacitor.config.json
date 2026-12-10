@@ -6,6 +6,10 @@
 		"allowMixedContent": true,
 		"backgroundColor": "#0b1220"
 	},
+	"ios": {
+		"backgroundColor": "#0b1220",
+		"contentInset": "never"
+	},
 	"plugins": {
 		"SplashScreen": {
 			"launchShowDuration": 1200,

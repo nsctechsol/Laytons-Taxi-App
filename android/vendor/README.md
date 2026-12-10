@@ -9,6 +9,7 @@ from a plain download without running npm.
 | Gradle project | Package version | Copied from |
 | --- | --- | --- |
 | `capacitor-android` | 6.2.3 | `node_modules/@capacitor/android/capacitor` |
+| `capacitor-geolocation` | 6.1.1 | `node_modules/@capacitor/geolocation/android` |
 | `capacitor-splash-screen` | 6.0.4 | `node_modules/@capacitor/splash-screen/android` |
 | `capacitor-status-bar` | 6.0.3 | `node_modules/@capacitor/status-bar/android` |
 

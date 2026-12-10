@@ -1,0 +1,1 @@
+import{t as e}from"./index-DJfng_OQ.js";var t=class extends e{async show(e){}async hide(e){}};export{t as SplashScreenWeb};

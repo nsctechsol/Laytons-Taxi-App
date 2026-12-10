@@ -20,6 +20,7 @@ const vendorDir = path.join(root, 'android', 'vendor');
 
 const MODULES = {
   'capacitor-android': 'node_modules/@capacitor/android/capacitor',
+  'capacitor-geolocation': 'node_modules/@capacitor/geolocation/android',
   'capacitor-splash-screen': 'node_modules/@capacitor/splash-screen/android',
   'capacitor-status-bar': 'node_modules/@capacitor/status-bar/android',
 };
