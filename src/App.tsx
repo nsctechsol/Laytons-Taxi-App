@@ -13,6 +13,7 @@ import { AdminPortal } from './portals/AdminPortal.tsx';
 import { CustomerPortal } from './portals/CustomerPortal.tsx';
 import { DriverApp } from './app/DriverApp.tsx';
 import { LandingPage } from './app/LandingPage.tsx';
+import { StartupSplash } from './app/StartupSplash.tsx';
 import type { AuthUser, PlatformConfig, PortalRole } from './types.ts';
 
 const DEFAULT_CONFIG: PlatformConfig = {
@@ -76,6 +77,7 @@ export default function App() {
   const [config, setConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
   // The packaged Android app has no same-origin API: ask once for the server.
   const [needsServer, setNeedsServer] = useState(() => native && !hasApiBase());
+  const [starting, setStarting] = useState(() => native || route !== 'admin');
   // The app serves customers and drivers; the device picks one on first launch.
   const [appRole, setAppRole] = useState<AppRole | null>(() => (native ? readAppRole() : null));
   const effectiveRoute: AppRoute = native ? appRole ?? 'home' : route;
@@ -146,6 +148,8 @@ export default function App() {
     setSessions((prev) => ({ ...prev, [portal]: { user: null, token: null } }));
   };
 
+  const startup = starting ? <StartupSplash onDone={() => setStarting(false)} /> : null;
+
   if (needsServer) {
     return (
       <>
@@ -157,6 +161,7 @@ export default function App() {
             void loadConfig();
           }}
         />
+        {startup}
       </>
     );
   }
@@ -166,6 +171,7 @@ export default function App() {
       <>
         <OfflineBanner />
         <RoleChooser config={config} onPick={pickRole} onChangeServer={() => setNeedsServer(true)} />
+        {startup}
       </>
     );
   }
@@ -192,6 +198,7 @@ export default function App() {
           }
           onExit={() => (native ? switchRole() : navigate('home'))}
         />
+        {startup}
       </>
     );
   }
@@ -199,6 +206,7 @@ export default function App() {
   const currentSession = effectiveRoute === 'home' ? null : sessions[effectiveRoute];
 
   return (
+    <>
     <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
       <OfflineBanner />
 
@@ -268,5 +276,7 @@ export default function App() {
         )}
       </main>
     </div>
+    {startup}
+    </>
   );
 }

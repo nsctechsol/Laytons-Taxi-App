@@ -5,8 +5,6 @@ import { AidhBrandMark } from '../components/VehicleIcons.tsx';
 import { DriverPortal } from '../portals/DriverPortal.tsx';
 import { isNativeApp } from '../lib/router.ts';
 import type { AuthUser, PlatformConfig } from '../types.ts';
-import { SplashScreen } from './SplashScreen.tsx';
-
 interface DriverAppProps {
   config: PlatformConfig;
   user: AuthUser | null;
@@ -28,7 +26,6 @@ export const DriverApp: React.FC<DriverAppProps> = ({
   onExit,
   onChangeServer,
 }) => {
-  const [showSplash, setShowSplash] = useState(true);
   const [clock, setClock] = useState(() => new Date());
 
   useEffect(() => {
@@ -42,8 +39,6 @@ export const DriverApp: React.FC<DriverAppProps> = ({
 
   return (
     <div className="min-h-dvh bg-slate-900 pt-[env(safe-area-inset-top)] sm:bg-slate-950 sm:pt-0">
-      {showSplash && <SplashScreen config={config} onDone={() => setShowSplash(false)} />}
-
       <div className="mx-auto flex min-h-dvh w-full max-w-[460px] flex-col overflow-hidden bg-slate-50 sm:my-5 sm:min-h-[calc(100dvh-40px)] sm:rounded-[2.25rem] sm:shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)] sm:ring-1 sm:ring-white/10">
         {/* Device status bar */}
         {!isNative && (
