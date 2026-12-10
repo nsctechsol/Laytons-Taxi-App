@@ -43,8 +43,18 @@ jobs:
 
       - name: Build the web app and copy it into the iOS project
         env:
-          VITE_API_BASE: ${{ vars.PUBLIC_URL }}
-        run: npm run ios:sync
+          VITE_API_BASE: ${{ vars.PUBLIC_URL || 'https://laytonstaxi.ca' }}
+        run: |
+          set -euo pipefail
+          case "$VITE_API_BASE" in
+            https://*) ;;
+            *)
+              echo "The iPhone build needs an https server address. Got: $VITE_API_BASE"
+              exit 1
+              ;;
+          esac
+          echo "This build talks to $VITE_API_BASE and skips the server screen."
+          npm run ios:sync
 
       - name: Install CocoaPods
         working-directory: ios/App
@@ -132,3 +142,6 @@ jobs:
           issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
           api-key-id: ${{ secrets.APPSTORE_API_KEY_ID }}
           api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          release-notes: |
+            Connects to https://laytonstaxi.ca, so the app no longer asks for a server address.
+            Includes the current website: Canadian phone entry, live office updates, and ride receipts.

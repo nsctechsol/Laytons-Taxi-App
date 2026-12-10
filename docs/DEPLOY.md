@@ -59,4 +59,4 @@ In the GitHub repository, open Settings → Secrets and variables → Actions �
 | --- | --- |
 | `PUBLIC_URL` | `https://taxi.example.com` |
 
-Then run the **iOS TestFlight** workflow on `main`. That build talks to the server directly and skips the address screen. Phones that already have an older build keep asking until this new build is installed.
+Then run the **iOS TestFlight** workflow on `main`. If `PUBLIC_URL` is empty, the build uses `https://laytonstaxi.ca`. That build talks to the server directly and skips the address screen. Phones that already have an older build keep asking until this new build is installed.
