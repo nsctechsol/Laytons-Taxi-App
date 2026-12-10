@@ -8,6 +8,7 @@ import {
   haversineDistanceKm,
   isValidLatLng,
 } from '../geo.ts';
+import { notifyTripByEmail } from '../mail.ts';
 import {
   broadcastToAdmins,
   clearDispatchTimer,
@@ -542,29 +543,34 @@ router.post('/rides/:id/cancel', requireAuth, (req: AuthedRequest, res) => {
     }
   })();
 
+  const fareText = `${getSettingsMap().currency_symbol || '$'}${Number(cancellationFee).toFixed(2)}`;
+  const cancelNote = `Thanks for using Layton's Taxi. Trip ${ride.booking_code} was cancelled. Fare: ${fareText}.`;
+  createNotification({
+    userId: ride.customer_user_id,
+    targetRole: 'customer',
+    title: 'Trip cancelled',
+    message: cancelNote,
+    type: 'booking_cancelled',
+    rideId,
+  });
   if (ride.customer_user_id !== u.id) {
-    createNotification({
-      userId: ride.customer_user_id,
-      targetRole: 'customer',
-      title: 'Booking Cancelled',
-      message: `Ride ${ride.booking_code} was cancelled (${reason}).`,
-      type: 'booking_cancelled',
-      rideId,
-    });
     sendToUser(ride.customer_user_id, 'ride_status_update', { ride_id: rideId, status: 'Cancelled', reason });
   }
 
-  if (ride.driver_user_id && ride.driver_user_id !== u.id) {
+  if (ride.driver_user_id) {
     createNotification({
       userId: ride.driver_user_id,
       targetRole: 'driver',
-      title: 'Booking Cancelled',
-      message: `Ride ${ride.booking_code} was cancelled (${reason}).`,
+      title: 'Trip cancelled',
+      message: cancelNote,
       type: 'booking_cancelled',
       rideId,
     });
-    sendToUser(ride.driver_user_id, 'ride_status_update', { ride_id: rideId, status: 'Cancelled', reason });
+    if (ride.driver_user_id !== u.id) {
+      sendToUser(ride.driver_user_id, 'ride_status_update', { ride_id: rideId, status: 'Cancelled', reason });
+    }
   }
+  void notifyTripByEmail(rideId, 'cancelled');
 
   broadcastToAdmins('booking_update', { ride_id: rideId, status: 'Cancelled' });
   logActivity(u.id, 'ride_cancelled', 'ride', rideId, reason, req.ip);

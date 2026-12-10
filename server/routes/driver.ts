@@ -5,6 +5,7 @@ import multer from 'multer';
 import { rateLimit, requireAuth, requireRole, type AuthedRequest } from '../auth.ts';
 import { createNotification, db, getSettingsMap, logActivity, uploadsDir } from '../db.ts';
 import { calculateFare, haversineDistanceKm, isValidLatLng } from '../geo.ts';
+import { notifyTripByEmail } from '../mail.ts';
 import {
   broadcastToAdmins,
   clearDispatchTimer,
@@ -516,19 +517,35 @@ router.post('/rides/:id/status', (req: AuthedRequest, res) => {
     'Driver Arriving': 'Driver Is On The Way',
     'Driver Arrived': 'Driver Has Arrived',
     'Trip Started': 'Your Trip Has Started',
-    'Trip Completed': 'Trip Completed',
+    'Trip Completed': 'Thanks for riding',
   };
+  const symbol = getSettingsMap().currency_symbol || '$';
+  const fareBreakdown = finalFareBreakdown as { total_fare: number } | null;
+  const completedFare =
+    nextStatus === 'Trip Completed' && fareBreakdown
+      ? `${symbol}${fareBreakdown.total_fare.toFixed(2)}`
+      : '';
   createNotification({
     userId: ride.customer_user_id,
     targetRole: 'customer',
     title: notifTitleMap[nextStatus] || nextStatus,
-    message:
-      nextStatus === 'Trip Completed' && finalFareBreakdown
-        ? `Booking ${ride.booking_code} completed. Final fare: $${(finalFareBreakdown as { total_fare: number }).total_fare.toFixed(2)}.`
-        : `Booking ${ride.booking_code} status: ${nextStatus}.`,
+    message: completedFare
+      ? `Thanks for riding with Layton's Taxi. Trip ${ride.booking_code} is complete. Fare: ${completedFare}.`
+      : `Booking ${ride.booking_code} status: ${nextStatus}.`,
     type: nextStatus.toLowerCase().replace(/\s+/g, '_'),
     rideId,
   });
+  if (completedFare) {
+    createNotification({
+      userId: req.user!.id,
+      targetRole: 'driver',
+      title: 'Trip complete',
+      message: `Thanks for completing trip ${ride.booking_code}. Fare: ${completedFare}.`,
+      type: 'trip_completed',
+      rideId,
+    });
+    void notifyTripByEmail(rideId, 'completed');
+  }
 
   sendToUser(ride.customer_user_id, 'ride_status_update', {
     ride_id: rideId,

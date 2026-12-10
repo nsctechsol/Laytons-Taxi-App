@@ -1,4 +1,6 @@
 import nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
+import { db, getSettingsMap } from './db.ts';
 
 export interface MailResult {
   configured: boolean;
@@ -90,4 +92,231 @@ export async function sendAnnouncementEmails(input: {
   const workers = Math.min(4, recipients.length);
   await Promise.all(Array.from({ length: workers }, () => sendNext()));
   return { configured: true, sent, failed };
+}
+
+function money(amount: number, symbol: string): string {
+  return `${symbol}${amount.toFixed(2)}`;
+}
+
+function firstName(fullName: string): string {
+  const name = fullName.trim().split(/\s+/)[0];
+  return name || 'there';
+}
+
+function receiptHtml(input: {
+  greeting: string;
+  intro: string;
+  fareLabel: string;
+  fare: string;
+  lines: Array<[string, string]>;
+  note: string;
+}): string {
+  const rows = input.lines
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:8px 0;color:#64748b;font-size:13px;width:120px;vertical-align:top">${escapeHtml(label)}</td><td style="padding:8px 0;color:#0f172a;font-size:14px;font-weight:600">${escapeHtml(value)}</td></tr>`
+    )
+    .join('');
+  return `<!DOCTYPE html><html><body style="margin:0;background:#f8fafc">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0">
+        <tr><td style="background:#0f172a;padding:22px 28px">
+          <p style="margin:0;font-family:sans-serif;font-size:13px;letter-spacing:0.16em;color:#fbbf24;font-weight:700">LAYTON'S TAXI</p>
+          <p style="margin:8px 0 0;font-family:sans-serif;font-size:22px;line-height:1.3;color:#ffffff;font-weight:700">${escapeHtml(input.greeting)}</p>
+        </td></tr>
+        <tr><td style="padding:28px;font-family:sans-serif">
+          <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#334155">${escapeHtml(input.intro)}</p>
+          <p style="margin:0;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;font-weight:700">${escapeHtml(input.fareLabel)}</p>
+          <p style="margin:4px 0 20px;font-size:36px;line-height:1;color:#0f172a;font-weight:800">${escapeHtml(input.fare)}</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e8f0">${rows}</table>
+          <p style="margin:20px 0 0;font-size:13px;line-height:1.5;color:#64748b">${escapeHtml(input.note)}</p>
+        </td></tr>
+      </table>
+      <p style="font-family:sans-serif;font-size:12px;color:#94a3b8;margin:16px 0 0">Layton's Taxi · Truro, Nova Scotia · info@laytonstaxi.ca</p>
+    </td></tr>
+  </table>
+</body></html>`;
+}
+
+async function deliver(messages: Array<{ to: string; subject: string; text: string; html: string }>): Promise<void> {
+  const settings = mailSettings();
+  if (!settings.enabled || messages.length === 0) return;
+  const transport: Transporter = nodemailer.createTransport({
+    host: settings.host,
+    port: settings.port,
+    secure: settings.port === 465,
+    auth: { user: settings.user, pass: settings.pass },
+  });
+  for (const message of messages) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(message.to)) continue;
+    try {
+      await transport.sendMail({
+        from: settings.from,
+        to: message.to,
+        replyTo: settings.user,
+        subject: message.subject.slice(0, 180),
+        text: message.text,
+        html: message.html,
+      });
+    } catch (err) {
+      console.error('Trip email failed:', err instanceof Error ? err.message : err);
+    }
+  }
+}
+
+/** Email the customer and the driver a receipt when a trip ends or is cancelled. */
+export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'cancelled'): Promise<void> {
+  const ride = db
+    .prepare(
+      `SELECT r.booking_code, r.pickup_address, r.destination_address, r.final_fare, r.estimated_fare,
+              r.actual_distance_km, r.estimated_distance_km, r.cancellation_reason, r.cancelled_by,
+              cu.full_name AS customer_name, cu.email AS customer_email,
+              du.full_name AS driver_name, du.email AS driver_email,
+              vc.name AS category_name,
+              ft.base_fare, ft.distance_fare, ft.time_fare, ft.waiting_fare, ft.additional_charges, ft.cancellation_fee
+       FROM rides r
+       INNER JOIN customers c ON c.id = r.customer_id
+       INNER JOIN users cu ON cu.id = c.user_id
+       LEFT JOIN drivers d ON d.id = r.driver_id
+       LEFT JOIN users du ON du.id = d.user_id
+       LEFT JOIN vehicle_categories vc ON vc.id = r.vehicle_category_id
+       LEFT JOIN fare_transactions ft ON ft.ride_id = r.id
+       WHERE r.id = ?`
+    )
+    .get(rideId) as
+    | {
+        booking_code: string;
+        pickup_address: string;
+        destination_address: string;
+        final_fare: number | null;
+        estimated_fare: number;
+        actual_distance_km: number | null;
+        estimated_distance_km: number;
+        cancellation_reason: string | null;
+        cancelled_by: string | null;
+        customer_name: string;
+        customer_email: string | null;
+        driver_name: string | null;
+        driver_email: string | null;
+        category_name: string | null;
+        base_fare: number | null;
+        distance_fare: number | null;
+        time_fare: number | null;
+        waiting_fare: number | null;
+        additional_charges: number | null;
+        cancellation_fee: number | null;
+      }
+    | undefined;
+
+  if (!ride || !isMailConfigured()) return;
+
+  const symbol = getSettingsMap().currency_symbol || '$';
+  const fareAmount = Number(ride.final_fare ?? 0);
+  const fare = money(fareAmount, symbol);
+  const distanceKm = Number(ride.actual_distance_km ?? ride.estimated_distance_km ?? 0);
+  const when = new Date().toLocaleString('en-CA', {
+    timeZone: 'America/Halifax',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  const lines: Array<[string, string]> = [
+    ['Pickup', ride.pickup_address],
+    ['Drop-off', ride.destination_address],
+    ['Vehicle', ride.category_name || 'Taxi'],
+    ['Distance', `${distanceKm.toFixed(1)} km`],
+    ['Booking', ride.booking_code],
+    ['When', `${when} AT`],
+  ];
+  if (kind === 'completed' && ride.base_fare != null) {
+    lines.push(
+      ['Base', money(Number(ride.base_fare), symbol)],
+      ['Distance fare', money(Number(ride.distance_fare || 0), symbol)],
+      ['Time', money(Number(ride.time_fare || 0), symbol)]
+    );
+    if (Number(ride.waiting_fare) > 0) lines.push(['Waiting', money(Number(ride.waiting_fare), symbol)]);
+    if (Number(ride.additional_charges) > 0) lines.push(['Extra', money(Number(ride.additional_charges), symbol)]);
+  }
+
+  const messages: Array<{ to: string; subject: string; text: string; html: string }> = [];
+  const customerEmail = (ride.customer_email || '').trim();
+  const driverEmail = (ride.driver_email || '').trim();
+
+  if (kind === 'completed') {
+    if (customerEmail) {
+      const greeting = `Thanks for riding, ${firstName(ride.customer_name)}`;
+      const intro = 'Your trip with Layton\'s Taxi is complete. The fare for this ride is below.';
+      messages.push({
+        to: customerEmail,
+        subject: `Thanks for riding with Layton's Taxi · ${fare}`,
+        text: `${greeting}.\n\n${intro}\n\nTotal fare: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\n`,
+        html: receiptHtml({
+          greeting,
+          intro,
+          fareLabel: 'Total fare',
+          fare,
+          lines,
+          note: 'Thank you for choosing Layton\'s Taxi in Truro. We hope to see you on the next ride.',
+        }),
+      });
+    }
+    if (driverEmail) {
+      const greeting = `Thanks for the trip, ${firstName(ride.driver_name || '')}`;
+      const intro = 'This trip is complete. The fare collected for the ride is below.';
+      messages.push({
+        to: driverEmail,
+        subject: `Trip complete · ${fare}`,
+        text: `${greeting}.\n\n${intro}\n\nFare: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\n`,
+        html: receiptHtml({
+          greeting,
+          intro,
+          fareLabel: 'Fare',
+          fare,
+          lines,
+          note: 'Thank you for driving with Layton\'s Taxi.',
+        }),
+      });
+    }
+  } else {
+    const who =
+      ride.cancelled_by === 'customer' ? 'the rider' : ride.cancelled_by === 'driver' ? 'the driver' : 'the office';
+    const reason = ride.cancellation_reason ? ` Reason: ${ride.cancellation_reason}.` : '';
+    const fareLabel = fareAmount > 0 ? 'Cancellation fee' : 'Fare';
+    if (customerEmail) {
+      const greeting = `Trip cancelled, ${firstName(ride.customer_name)}`;
+      const intro = `This trip was cancelled by ${who}.${reason} Thank you for using Layton's Taxi.`;
+      messages.push({
+        to: customerEmail,
+        subject: `Trip cancelled · ${fare}`,
+        text: `${greeting}.\n\n${intro}\n\n${fareLabel}: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\n`,
+        html: receiptHtml({
+          greeting,
+          intro,
+          fareLabel,
+          fare,
+          lines,
+          note: 'Thank you for using Layton\'s Taxi. You can book another ride whenever you are ready.',
+        }),
+      });
+    }
+    if (driverEmail) {
+      const greeting = `Trip cancelled, ${firstName(ride.driver_name || '')}`;
+      const intro = `This trip was cancelled by ${who}.${reason} Thank you for being available.`;
+      messages.push({
+        to: driverEmail,
+        subject: `Trip cancelled · ${fare}`,
+        text: `${greeting}.\n\n${intro}\n\n${fareLabel}: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\n`,
+        html: receiptHtml({
+          greeting,
+          intro,
+          fareLabel,
+          fare,
+          lines,
+          note: 'Thank you for driving with Layton\'s Taxi.',
+        }),
+      });
+    }
+  }
+
+  await deliver(messages);
 }
