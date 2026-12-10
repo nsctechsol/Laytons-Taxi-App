@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { db, getSettingsMap } from './db.ts';
+import { renderRideMap, type MapPoint } from './rideMap.ts';
 
 export interface MailResult {
   configured: boolean;
@@ -103,11 +104,26 @@ function firstName(fullName: string): string {
   return name || 'there';
 }
 
+function placeRow(color: string, label: string, address: string): string {
+  return `<tr>
+    <td width="22" valign="top" style="padding:8px 8px 8px 0">
+      <div style="width:12px;height:12px;border-radius:12px;background:${color};margin-top:3px"></div>
+    </td>
+    <td style="padding:6px 0">
+      <div style="font-family:sans-serif;font-size:11px;letter-spacing:0.08em;font-weight:700;color:#64748b">${label}</div>
+      <div style="font-family:sans-serif;font-size:15px;line-height:1.35;font-weight:700;color:#0f172a">${escapeHtml(address)}</div>
+    </td>
+  </tr>`;
+}
+
 function receiptHtml(input: {
   greeting: string;
   intro: string;
   fareLabel: string;
   fare: string;
+  pickup: string;
+  dropoff: string;
+  map: boolean;
   lines: Array<[string, string]>;
   note: string;
 }): string {
@@ -128,7 +144,16 @@ function receiptHtml(input: {
         <tr><td style="padding:28px;font-family:sans-serif">
           <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#334155">${escapeHtml(input.intro)}</p>
           <p style="margin:0;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;font-weight:700">${escapeHtml(input.fareLabel)}</p>
-          <p style="margin:4px 0 20px;font-size:36px;line-height:1;color:#0f172a;font-weight:800">${escapeHtml(input.fare)}</p>
+          <p style="margin:4px 0 18px;font-size:36px;line-height:1;color:#0f172a;font-weight:800">${escapeHtml(input.fare)}</p>
+          ${
+            input.map
+              ? `<img src="cid:ride-map" width="464" alt="Map of the ride from pickup to drop-off" style="display:block;width:100%;max-width:464px;height:auto;border-radius:12px;border:1px solid #e2e8f0;margin:0 0 14px" />`
+              : ''
+          }
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px">
+            ${placeRow('#16a34a', 'PICKUP', input.pickup)}
+            ${placeRow('#d97706', 'DROP-OFF', input.dropoff)}
+          </table>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e8f0">${rows}</table>
           <p style="margin:20px 0 0;font-size:13px;line-height:1.5;color:#64748b">${escapeHtml(input.note)}</p>
         </td></tr>
@@ -139,7 +164,10 @@ function receiptHtml(input: {
 </body></html>`;
 }
 
-async function deliver(messages: Array<{ to: string; subject: string; text: string; html: string }>): Promise<void> {
+async function deliver(
+  messages: Array<{ to: string; subject: string; text: string; html: string }>,
+  mapPng: Buffer | null
+): Promise<void> {
   const settings = mailSettings();
   if (!settings.enabled || messages.length === 0) return;
   const transport: Transporter = nodemailer.createTransport({
@@ -158,6 +186,9 @@ async function deliver(messages: Array<{ to: string; subject: string; text: stri
         subject: message.subject.slice(0, 180),
         text: message.text,
         html: message.html,
+        attachments: mapPng
+          ? [{ filename: 'ride-map.png', content: mapPng, cid: 'ride-map', contentDisposition: 'inline' as const }]
+          : undefined,
       });
     } catch (err) {
       console.error('Trip email failed:', err instanceof Error ? err.message : err);
@@ -169,7 +200,8 @@ async function deliver(messages: Array<{ to: string; subject: string; text: stri
 export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'cancelled'): Promise<void> {
   const ride = db
     .prepare(
-      `SELECT r.booking_code, r.pickup_address, r.destination_address, r.final_fare, r.estimated_fare,
+      `SELECT r.booking_code, r.pickup_address, r.pickup_lat, r.pickup_lng,
+              r.destination_address, r.destination_lat, r.destination_lng, r.final_fare, r.estimated_fare,
               r.actual_distance_km, r.estimated_distance_km, r.cancellation_reason, r.cancelled_by,
               cu.full_name AS customer_name, cu.email AS customer_email,
               du.full_name AS driver_name, du.email AS driver_email,
@@ -188,7 +220,11 @@ export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'can
     | {
         booking_code: string;
         pickup_address: string;
+        pickup_lat: number;
+        pickup_lng: number;
         destination_address: string;
+        destination_lat: number;
+        destination_lng: number;
         final_fare: number | null;
         estimated_fare: number;
         actual_distance_km: number | null;
@@ -221,8 +257,6 @@ export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'can
     timeStyle: 'short',
   });
   const lines: Array<[string, string]> = [
-    ['Pickup', ride.pickup_address],
-    ['Drop-off', ride.destination_address],
     ['Vehicle', ride.category_name || 'Taxi'],
     ['Distance', `${distanceKm.toFixed(1)} km`],
     ['Booking', ride.booking_code],
@@ -238,6 +272,20 @@ export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'can
     if (Number(ride.additional_charges) > 0) lines.push(['Extra', money(Number(ride.additional_charges), symbol)]);
   }
 
+  const pickupPoint: MapPoint = { lat: ride.pickup_lat, lng: ride.pickup_lng };
+  const dropoffPoint: MapPoint = { lat: ride.destination_lat, lng: ride.destination_lng };
+  const tracked = db
+    .prepare('SELECT latitude, longitude FROM ride_tracking WHERE ride_id = ? ORDER BY id ASC')
+    .all(rideId) as Array<{ latitude: number; longitude: number }>;
+  const driven = tracked
+    .filter((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude))
+    .map((point) => ({ lat: point.latitude, lng: point.longitude }));
+  const mapPng = await renderRideMap({
+    pickup: pickupPoint,
+    dropoff: dropoffPoint,
+    path: driven.length > 1 ? driven : undefined,
+  });
+
   const messages: Array<{ to: string; subject: string; text: string; html: string }> = [];
   const customerEmail = (ride.customer_email || '').trim();
   const driverEmail = (ride.driver_email || '').trim();
@@ -249,12 +297,15 @@ export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'can
       messages.push({
         to: customerEmail,
         subject: `Thanks for riding with Layton's Taxi · ${fare}`,
-        text: `${greeting}.\n\n${intro}\n\nTotal fare: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\n`,
+        text: `${greeting}.\n\n${intro}\n\nTotal fare: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\nA map of the route is included.\n`,
         html: receiptHtml({
           greeting,
           intro,
           fareLabel: 'Total fare',
           fare,
+          pickup: ride.pickup_address,
+          dropoff: ride.destination_address,
+          map: Boolean(mapPng),
           lines,
           note: 'Thank you for choosing Layton\'s Taxi in Truro. We hope to see you on the next ride.',
         }),
@@ -266,12 +317,15 @@ export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'can
       messages.push({
         to: driverEmail,
         subject: `Trip complete · ${fare}`,
-        text: `${greeting}.\n\n${intro}\n\nFare: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\n`,
+        text: `${greeting}.\n\n${intro}\n\nFare: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\nA map of the route is included.\n`,
         html: receiptHtml({
           greeting,
           intro,
           fareLabel: 'Fare',
           fare,
+          pickup: ride.pickup_address,
+          dropoff: ride.destination_address,
+          map: Boolean(mapPng),
           lines,
           note: 'Thank you for driving with Layton\'s Taxi.',
         }),
@@ -288,12 +342,15 @@ export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'can
       messages.push({
         to: customerEmail,
         subject: `Trip cancelled · ${fare}`,
-        text: `${greeting}.\n\n${intro}\n\n${fareLabel}: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\n`,
+        text: `${greeting}.\n\n${intro}\n\n${fareLabel}: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\nA map of the route is included.\n`,
         html: receiptHtml({
           greeting,
           intro,
           fareLabel,
           fare,
+          pickup: ride.pickup_address,
+          dropoff: ride.destination_address,
+          map: Boolean(mapPng),
           lines,
           note: 'Thank you for using Layton\'s Taxi. You can book another ride whenever you are ready.',
         }),
@@ -305,12 +362,15 @@ export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'can
       messages.push({
         to: driverEmail,
         subject: `Trip cancelled · ${fare}`,
-        text: `${greeting}.\n\n${intro}\n\n${fareLabel}: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\n`,
+        text: `${greeting}.\n\n${intro}\n\n${fareLabel}: ${fare}\nPickup: ${ride.pickup_address}\nDrop-off: ${ride.destination_address}\nBooking: ${ride.booking_code}\nA map of the route is included.\n`,
         html: receiptHtml({
           greeting,
           intro,
           fareLabel,
           fare,
+          pickup: ride.pickup_address,
+          dropoff: ride.destination_address,
+          map: Boolean(mapPng),
           lines,
           note: 'Thank you for driving with Layton\'s Taxi.',
         }),
@@ -318,5 +378,5 @@ export async function notifyTripByEmail(rideId: number, kind: 'completed' | 'can
     }
   }
 
-  await deliver(messages);
+  await deliver(messages, mapPng);
 }
