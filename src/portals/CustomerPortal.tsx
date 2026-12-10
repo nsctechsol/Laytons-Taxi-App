@@ -1018,7 +1018,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
           </aside>
 
           {/* Right Interactive Aidh Map */}
-          <div className="sticky top-[var(--app-header)] z-10 order-1 h-[42dvh] min-h-[220px] shrink-0 bg-slate-200 lg:static lg:order-2 lg:h-full lg:min-h-0">
+          <div className="sticky top-[var(--app-header)] z-10 order-1 h-[clamp(11rem,34dvh,22rem)] shrink-0 bg-slate-200 lg:static lg:order-2 lg:h-full lg:min-h-0">
             <AidhMapProvider>
               <AidhMap
                 defaultCenter={pickup || mapHome}
@@ -1302,7 +1302,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
         </div>
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+      <nav className="ios-tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 lg:hidden">
         {[
           { id: 'book', label: 'Book', icon: Compass },
           { id: 'history', label: 'Trips', icon: History },
@@ -1316,7 +1316,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
               key={item.id}
               type="button"
               onClick={() => setTab(item.id as CustomerTab)}
-              className={`flex min-h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+              className={`flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                 active ? 'text-amber-700' : 'text-slate-600'
               }`}
             >

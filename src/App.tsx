@@ -210,7 +210,8 @@ export default function App() {
     <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
       <OfflineBanner />
 
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
+        <div className="pt-[env(safe-area-inset-top)]">
         <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
         <button
           type="button"
@@ -220,7 +221,7 @@ export default function App() {
         >
           <AidhBrandMark logoUrl={config.app_logo} className="h-8 w-8 shadow-sm" />
           <div className="text-left leading-tight">
-            <span className="block max-w-[8.5rem] truncate text-sm font-bold tracking-tight text-slate-900 group-hover:text-slate-700 min-[390px]:max-w-none sm:text-base">
+            <span className="block max-w-[9.5rem] truncate text-[15px] font-bold tracking-tight text-slate-900 group-hover:text-slate-700 min-[360px]:max-w-none">
               {config.app_name}
             </span>
             <span className="hidden text-[10px] font-medium text-slate-500 sm:block">
@@ -246,6 +247,7 @@ export default function App() {
             </button>
           )}
           <PWAInstallButton />
+        </div>
         </div>
         </div>
       </header>

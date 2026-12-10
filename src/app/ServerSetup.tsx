@@ -68,7 +68,7 @@ export const ServerSetup: React.FC<ServerSetupProps> = ({ config, onConnected })
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-[#0b1220] px-6 text-white">
+    <div className="fixed inset-0 z-[110] flex flex-col items-center justify-center overflow-y-auto bg-[#0b1220] px-6 py-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-white">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center">
           <AidhBrandMark logoUrl={config.app_logo} className="h-20 w-20 rounded-[1.4rem] shadow-2xl" />

@@ -12,8 +12,8 @@ import path from 'node:path';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 
 const root = path.resolve(import.meta.dirname, '..');
-const width = 720;
-const height = 1280;
+const width = 960;
+const height = 640;
 const frames = 24;
 const fps = 12;
 
@@ -153,73 +153,49 @@ function drawFrame(progress) {
   ctx.fillStyle = '#0b1220';
   ctx.fillRect(0, 0, width, height);
 
-  const glow = ctx.createRadialGradient(width / 2, 620, 40, width / 2, 620, 420);
+  const glow = ctx.createRadialGradient(width / 2, 300, 20, width / 2, 320, 380);
   glow.addColorStop(0, 'rgba(245, 158, 11, 0.22)');
   glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
 
   ctx.fillStyle = '#152033';
-  const skyline = [40, 90, 70, 120, 60, 150, 80, 50, 110, 70, 130, 60];
+  const skyline = [40, 90, 70, 120, 60, 150, 80, 50, 110, 70, 130, 60, 90, 40, 120, 70];
   skyline.forEach((rise, index) => {
-    const x = 20 + index * 58;
-    ctx.fillRect(x, 690 - rise, 46, rise);
+    const x = 16 + index * 60;
+    ctx.fillRect(x, 400 - rise, 46, rise);
     ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
     for (let row = 0; row < 3; row += 1) {
-      ctx.fillRect(x + 8, 690 - rise + 12 + row * 18, 8, 5);
-      ctx.fillRect(x + 24, 690 - rise + 12 + row * 18, 8, 5);
+      ctx.fillRect(x + 8, 400 - rise + 12 + row * 18, 8, 5);
+      ctx.fillRect(x + 24, 400 - rise + 12 + row * 18, 8, 5);
     }
     ctx.fillStyle = '#152033';
   });
 
   ctx.fillStyle = '#10192b';
-  ctx.fillRect(0, 700, width, height - 700);
+  ctx.fillRect(0, 410, width, height - 410);
   ctx.strokeStyle = 'rgba(248, 250, 252, 0.14)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(0, 700);
-  ctx.lineTo(width, 700);
+  ctx.moveTo(0, 410);
+  ctx.lineTo(width, 410);
   ctx.stroke();
 
   const travel = easeOut(Math.min(1, progress / 0.62));
-  const carX = -220 + travel * (width / 2 + 220);
+  const carX = -240 + travel * (width / 2 + 240);
   const dashOffset = travel * 280;
   ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
   ctx.lineWidth = 6;
   ctx.setLineDash([28, 22]);
   ctx.lineDashOffset = -dashOffset;
   ctx.beginPath();
-  ctx.moveTo(0, 820);
-  ctx.lineTo(width, 820);
+  ctx.moveTo(0, 530);
+  ctx.lineTo(width, 530);
   ctx.stroke();
   ctx.setLineDash([]);
 
   const bob = progress < 0.7 ? Math.sin(progress * 28) * 2.2 : 0;
-  drawTaxi(ctx, carX, 748 + bob, travel * 14);
-
-  const words = easeOut(Math.min(1, Math.max(0, (progress - 0.5) / 0.28)));
-  ctx.globalAlpha = words;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = '600 22px "Inter Semi"';
-  ctx.fillText('LAYTON’S TAXI', width / 2, 930);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 64px "Inter Bold"';
-  ctx.fillText('Ride with', width / 2, 1005);
-  ctx.fillText('Layton’s Taxi', width / 2, 1078);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 22px "Inter Semi"';
-  ctx.fillText('Truro, Nova Scotia', width / 2, 1148);
-
-  const barWidth = 180;
-  roundRect(ctx, width / 2 - barWidth / 2, 1200, barWidth, 6, 3);
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  ctx.fill();
-  roundRect(ctx, width / 2 - barWidth / 2, 1200, barWidth * Math.max(0.08, progress), 6, 3);
-  ctx.fillStyle = '#fbbf24';
-  ctx.fill();
-  ctx.globalAlpha = 1;
+  drawTaxi(ctx, carX, 468 + bob, travel * 14);
 
   return canvas.toBuffer('image/png');
 }

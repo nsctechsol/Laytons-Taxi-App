@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { Download, WifiOff } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall.ts';
+import { isNativeApp } from '../lib/router.ts';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
-  if (isInstalled) return null;
+  if (isNativeApp() || isInstalled) return null;
 
   if (isInstallable) {
     return (

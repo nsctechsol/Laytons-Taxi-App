@@ -146,5 +146,5 @@ jobs:
           api-key-id: ${{ secrets.APPSTORE_API_KEY_ID }}
           api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
           release-notes: |
-            Connects to https://laytonstaxi.ca, so the app no longer asks for a server address.
-            Includes the current website: Canadian phone entry, live office updates, and ride receipts.
+            Fits every iPhone, from SE to Pro Max, with the startup taxi and the slogan clear of the notch and home indicator.
+            Connects to https://laytonstaxi.ca.

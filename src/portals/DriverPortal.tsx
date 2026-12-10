@@ -1381,7 +1381,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
       </div>
 
       {/* Mobile Bottom Tab Bar (Thumb Zone) */}
-      <nav className="fixed bottom-0 left-1/2 z-40 grid w-full max-w-[460px] -translate-x-1/2 grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+      <nav className="ios-tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 lg:hidden">
         {[
           { id: 'home', label: 'Home', icon: Home },
           { id: 'ride', label: 'Ride', icon: Navigation },
@@ -1396,7 +1396,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
               key={item.id}
               type="button"
               onClick={() => setTab(item.id as DriverTab)}
-              className={`flex min-h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+              className={`flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                 active ? 'text-amber-700' : 'text-slate-600'
               }`}
             >

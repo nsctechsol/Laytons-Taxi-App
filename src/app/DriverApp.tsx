@@ -38,11 +38,10 @@ export const DriverApp: React.FC<DriverAppProps> = ({
   }, [config.app_name]);
 
   return (
-    <div className="min-h-dvh bg-slate-900 pt-[env(safe-area-inset-top)] sm:bg-slate-950 sm:pt-0">
-      <div className="mx-auto flex min-h-dvh w-full max-w-[460px] flex-col overflow-hidden bg-slate-50 sm:my-5 sm:min-h-[calc(100dvh-40px)] sm:rounded-[2.25rem] sm:shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)] sm:ring-1 sm:ring-white/10">
-        {/* Device status bar */}
+    <div className="min-h-dvh bg-slate-50 pt-[env(safe-area-inset-top)] lg:bg-slate-950 lg:pt-0">
+      <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top))] w-full flex-col overflow-hidden bg-slate-50 lg:my-5 lg:min-h-[calc(100dvh-40px)] lg:max-w-[460px] lg:rounded-[2.25rem] lg:shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)] lg:ring-1 lg:ring-white/10">
         {!isNative && (
-          <div className="flex items-center justify-between bg-slate-950 px-4 py-1.5 text-[10px] font-semibold text-slate-300">
+          <div className="hidden items-center justify-between bg-slate-950 px-4 py-1.5 text-[10px] font-semibold text-slate-300 lg:flex">
             <span className="font-mono-num">
               {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>

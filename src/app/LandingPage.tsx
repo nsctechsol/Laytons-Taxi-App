@@ -102,7 +102,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ config, onOpen }) => {
             </div>
           ))}
         </div>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 pb-8 text-xs text-slate-500 sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 pb-[max(2rem,env(safe-area-inset-bottom))] text-xs text-slate-500 sm:px-8">
           <p>Layton’s Taxi · Truro, Nova Scotia</p>
           <button type="button" onClick={() => onOpen('admin')} className="inline-flex min-h-11 items-center underline hover:text-slate-300 cursor-pointer">
             Dispatch office

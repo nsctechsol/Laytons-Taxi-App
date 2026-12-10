@@ -25,7 +25,7 @@ export const RoleChooser: React.FC<RoleChooserProps> = ({ config, onPick, onChan
         style={{ background: 'radial-gradient(420px circle at 50% -10%, rgba(245,158,11,0.35), transparent 65%)' }}
       />
 
-      <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col px-6 pb-8 pt-[calc(env(safe-area-inset-top)+2.5rem)]">
+      <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
         <div className="flex flex-col items-center text-center">
           <AidhBrandMark logoUrl={config.app_logo} className="h-20 w-20 rounded-[1.4rem] shadow-2xl" />
           <h1 className="mt-5 text-2xl font-extrabold tracking-tight">{config.app_name}</h1>
