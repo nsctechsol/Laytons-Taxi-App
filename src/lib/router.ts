@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 
-export type AppRoute = 'home' | 'customer' | 'driver' | 'admin';
+export type AppRoute = 'home' | 'customer' | 'driver' | 'admin' | 'privacy';
 
 const ROUTE_PATHS: Record<AppRoute, string> = {
   home: '/',
   customer: '/customer',
   driver: '/driver',
   admin: '/admin',
+  privacy: '/privacy',
 };
 
 const PATH_ROUTES: Record<string, AppRoute> = {
@@ -20,6 +21,7 @@ const PATH_ROUTES: Record<string, AppRoute> = {
   '/android': 'driver',
   '/admin': 'admin',
   '/console': 'admin',
+  '/privacy': 'privacy',
 };
 
 function currentPath(): string {

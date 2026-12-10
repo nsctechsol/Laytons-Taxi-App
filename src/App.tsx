@@ -13,6 +13,7 @@ import { AdminPortal } from './portals/AdminPortal.tsx';
 import { CustomerPortal } from './portals/CustomerPortal.tsx';
 import { DriverApp } from './app/DriverApp.tsx';
 import { LandingPage } from './app/LandingPage.tsx';
+import { PrivacyPage } from './app/PrivacyPage.tsx';
 import { StartupSplash } from './app/StartupSplash.tsx';
 import type { AuthUser, PlatformConfig, PortalRole } from './types.ts';
 
@@ -69,6 +70,7 @@ const ROUTE_LABEL: Record<AppRoute, string> = {
   customer: 'Book a ride',
   driver: 'Driver',
   admin: 'Dispatch office',
+  privacy: 'Privacy',
 };
 
 export default function App() {
@@ -77,7 +79,7 @@ export default function App() {
   const [config, setConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
   // The packaged Android app has no same-origin API: ask once for the server.
   const [needsServer, setNeedsServer] = useState(() => native && !hasApiBase());
-  const [starting, setStarting] = useState(() => native || route !== 'admin');
+  const [starting, setStarting] = useState(() => native || (route !== 'admin' && route !== 'privacy'));
   // The app serves customers and drivers; the device picks one on first launch.
   const [appRole, setAppRole] = useState<AppRole | null>(() => (native ? readAppRole() : null));
   const effectiveRoute: AppRoute = native ? appRole ?? 'home' : route;
@@ -150,6 +152,10 @@ export default function App() {
 
   const startup = starting ? <StartupSplash onDone={() => setStarting(false)} /> : null;
 
+  if (!native && route === 'privacy') {
+    return <PrivacyPage appName={config.app_name} />;
+  }
+
   if (needsServer) {
     return (
       <>
@@ -203,7 +209,8 @@ export default function App() {
     );
   }
 
-  const currentSession = effectiveRoute === 'home' ? null : sessions[effectiveRoute];
+  const portalRoute = effectiveRoute === 'customer' || effectiveRoute === 'admin' ? effectiveRoute : null;
+  const currentSession = portalRoute ? sessions[portalRoute] : null;
 
   return (
     <>
@@ -258,7 +265,7 @@ export default function App() {
         ) : !currentSession || !currentSession.user || !currentSession.token ? (
           <AuthPanel
             portal={effectiveRoute === 'admin' ? 'admin' : 'customer'}
-            onAuthenticated={(user, token) => handleAuthenticated(effectiveRoute, user, token)}
+            onAuthenticated={(user, token) => handleAuthenticated(effectiveRoute === 'admin' ? 'admin' : 'customer', user, token)}
           />
         ) : effectiveRoute === 'customer' ? (
           <CustomerPortal

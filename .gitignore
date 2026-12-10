@@ -9,6 +9,7 @@ dist/
 *.aab
 *.keystore
 *.jks
+keystore.properties
 local.properties
 .env
 .env.*

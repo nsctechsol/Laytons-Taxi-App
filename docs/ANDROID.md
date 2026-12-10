@@ -42,13 +42,12 @@ are committed, so Gradle never looks at `node_modules`.
 1. Unzip the download.
 2. Android Studio → **Open** → select the **`android`** folder inside it
    (not the repository root, not the parent folder).
-3. Wait for *Gradle Sync* to finish (first run downloads Gradle 8.2.1 + the
+3. Wait for *Gradle Sync* to finish (first run downloads Gradle 8.11.1 + the
    AndroidX artifacts — a few minutes).
 4. Pick a device or emulator and press **Run ▶**.
 
 If the sync complains about the JDK, set
-**Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK = 17**
-(AGP 8.2.1 does not run on an older JDK).
+**Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK = 17**.
 
 From the command line (same thing without the IDE):
 
@@ -145,17 +144,29 @@ entirely.
 
 ## 6. Release build (Play Store)
 
+The first Play upload is version **1.1** (version code 2), package
+`com.laytons.taxi`. It already targets Android 16, which Play requires for a
+new app.
+
+Create the upload key once, on the computer that will keep it. Do not commit
+the keystore or the password file.
+
 ```bash
+cd android
 keytool -genkey -v -keystore laytons-release.jks -keyalg RSA -keysize 2048 \
         -validity 10000 -alias laytons
-
-cd android
-./gradlew bundleRelease          # AAB: android/app/build/outputs/bundle/release/
+cp keystore.properties.example keystore.properties
+# edit keystore.properties and put the real passwords in it
+./gradlew bundleRelease
 ```
 
-Add your signing config to `android/app/build.gradle` (or use Android Studio's
-*Build → Generate Signed Bundle*) and keep the keystore out of git (already
-ignored via `*.jks` / `*.keystore`).
+The file to upload is `android/app/build/outputs/bundle/release/app-release.aab`.
+
+Android Studio can do the same thing: open the `android` folder, then
+**Build → Generate Signed Bundle / APK → Android App Bundle**. Choose **Play
+App Signing** when the console asks. Keep `laytons-release.jks` and both
+passwords somewhere safe. Google can reset a lost upload key, but the app
+cannot be updated until that reset finishes.
 
 ## 7. Logo, icon and splash
 
@@ -175,26 +186,34 @@ The in-app logo (splash + header) comes from **Admin Console → Settings →
 
 ## 8. Permissions
 
-`android/app/src/main/AndroidManifest.xml` already includes INTERNET. The
-driver flow asks for location through the WebView geolocation bridge; add
-these if you want background trip tracking:
+`android/app/src/main/AndroidManifest.xml` includes internet plus precise and
+approximate location. The app asks for location only while it is open, for the
+pickup pin and the driver's position on a trip. It does not use background
+location.
 
-```xml
-<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-```
+## 9. Play Console
 
-Then handle the runtime request in `MainActivity` (or a Capacitor geolocation
-plugin) before the driver goes online.
+Create the app in [Play Console](https://play.google.com/console) with the
+package name `com.laytons.taxi`. Use English (Canada), category **Maps &
+Navigation**, and make it free. Set the audience to **18 and older**.
 
-## 9. Play Store checklist
+Before you submit, the website must be serving the privacy page. On the
+server, pull the latest `main` and restart Layton's Taxi, then open
+`https://laytonstaxi.ca/privacy` and confirm it loads. Paste that address into
+the store listing privacy field.
 
-- `android/variables.gradle` targets SDK 34; new Play submissions need
-  `compileSdkVersion`/`targetSdkVersion` 35 — bump both and let Gradle download
-  the platform on the next build.
-- Bump `versionCode`/`versionName` in `android/app/build.gradle` for every
-  upload.
-- Upload `bundleRelease` (AAB), not the debug APK.
+Listing text you can paste:
+
+- App name: `Layton's Taxi`
+- Short description: `Book a Layton's Taxi ride in Truro, Nova Scotia.`
+
+In the data-safety form, say the app collects name, phone number, email,
+precise location, and trip addresses. Location is collected only while the app
+is in use. The data is not sold. It is used to dispatch the ride and email a
+receipt. The privacy page above is the policy URL.
+
+Upload `app-release.aab` to the production track (or internal testing first).
+Raise `versionCode` in `android/app/build.gradle` before every later upload.
 
 ## 10. Troubleshooting
 
@@ -219,7 +238,7 @@ Also confirm:
 
 - Android Studio opened the **`android`** folder, not the repository root.
 - **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK**
-  is **17** (AGP 8.2.1 does not run on an older JDK).
+  is **17**.
 - You copied the **whole** repository, including `android/vendor/`.
 
 | Symptom | Fix |

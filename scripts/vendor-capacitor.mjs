@@ -26,6 +26,7 @@ const MODULES = {
 };
 
 const IGNORE = new Set(['build', '.gradle', '.cxx', 'captures', 'test', 'androidTest']);
+const AGP = '8.9.1';
 
 function copyDir(from, to, depth = 0) {
   fs.mkdirSync(to, { recursive: true });
@@ -35,6 +36,21 @@ function copyDir(from, to, depth = 0) {
     const target = path.join(to, entry.name);
     if (entry.isDirectory()) copyDir(source, target, depth + 1);
     else if (entry.isFile()) fs.copyFileSync(source, target);
+  }
+}
+
+function retargetAgp(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) retargetAgp(target);
+    else if (entry.name === 'build.gradle') {
+      const text = fs.readFileSync(target, 'utf8');
+      const next = text.replace(
+        /com\.android\.tools\.build:gradle:\d+\.\d+\.\d+/g,
+        `com.android.tools.build:gradle:${AGP}`,
+      );
+      if (next !== text) fs.writeFileSync(target, next);
+    }
   }
 }
 
@@ -50,6 +66,7 @@ for (const [project, relative] of Object.entries(MODULES)) {
   const target = path.join(vendorDir, project);
   fs.rmSync(target, { recursive: true, force: true });
   copyDir(source, target);
+  retargetAgp(target);
 
   // Record which package version was vendored (node_modules/@scope/pkg).
   const packageRoot = relative.split('/').slice(0, 3).join('/');
