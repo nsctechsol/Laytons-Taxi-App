@@ -336,7 +336,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
                     required
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="admin@laytonstaxi.com"
+                    placeholder="Office email"
                     className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
                   />
                 </div>

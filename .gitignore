@@ -14,6 +14,7 @@ local.properties
 .env.*
 
 uploads/
+data/office-login.txt
 data/*.db
 data/*.db-shm
 data/*.db-wal

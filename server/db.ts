@@ -420,17 +420,25 @@ export function initDatabase(): void {
     `UPDATE admin_settings SET setting_value = '180' WHERE setting_key = 'stale_location_threshold_sec' AND setting_value = '90'`
   ).run();
 
-  // Seed initial administrator account if none exists
+  // Seed the first office login only when the database has none.
+  // A published password is not used. The generated one is written once, for the server owner.
   const adminCount = (db.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'admin'").get() as { c: number }).c;
   if (adminCount === 0) {
-    const adminPass = hashPassword('Admin@123456');
+    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@laytonstaxi.com').trim();
+    const generated = !process.env.ADMIN_PASSWORD;
+    const adminPassword = process.env.ADMIN_PASSWORD || crypto.randomBytes(18).toString('base64url');
+    const adminPass = hashPassword(adminPassword);
     const seedAdmin = db.transaction(() => {
       const res = db.prepare(
         "INSERT INTO users (role, full_name, mobile, email, password_hash, mobile_verified, status) VALUES ('admin', ?, ?, ?, ?, 1, 'active')"
-      ).run('Platform Administrator', '+10000000000', 'admin@laytonstaxi.com', adminPass);
+      ).run('Platform Administrator', '+10000000000', adminEmail, adminPass);
       db.prepare("INSERT INTO admin_users (user_id, permission_level) VALUES (?, 'super_admin')").run(res.lastInsertRowid);
     });
     seedAdmin();
+    if (generated) {
+      const note = path.join(dataDir, 'office-login.txt');
+      fs.writeFileSync(note, `email: ${adminEmail}\npassword: ${adminPassword}\n`, { mode: 0o600 });
+    }
   }
 }
 

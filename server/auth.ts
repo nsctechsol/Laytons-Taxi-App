@@ -25,13 +25,13 @@ const SESSION_SECRET =
   process.env.SESSION_SECRET ||
   crypto.createHash('sha256').update(`aidh-taxi-${process.cwd()}`).digest('hex');
 
-export function signSessionToken(payload: { userId: number; role: UserRole; exp: number }): string {
+export function signSessionToken(payload: { userId: number; role: UserRole; exp: number; stamp?: string }): string {
   const data = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(data).digest('base64url');
   return `${data}.${sig}`;
 }
 
-export function verifySessionToken(token: string): { userId: number; role: UserRole; exp: number } | null {
+export function verifySessionToken(token: string): { userId: number; role: UserRole; exp: number; stamp?: string } | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [data, sig] = parts;
@@ -46,6 +46,7 @@ export function verifySessionToken(token: string): { userId: number; role: UserR
       userId: number;
       role: UserRole;
       exp: number;
+      stamp?: string;
     };
     if (!parsed.userId || !parsed.role || parsed.exp < Date.now()) {
       return null;
@@ -110,6 +111,15 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
   if (!user) {
     res.status(401).json({ error: 'Account not found.' });
     return;
+  }
+  if (user.role === 'admin') {
+    const current = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id) as
+      | { password_hash: string }
+      | undefined;
+    if (!current || parsed.stamp !== current.password_hash.slice(0, 16)) {
+      res.status(401).json({ error: 'Sign in again.' });
+      return;
+    }
   }
   if (user.status === 'suspended') {
     res.status(403).json({ error: 'Account is suspended. Contact administrator.' });

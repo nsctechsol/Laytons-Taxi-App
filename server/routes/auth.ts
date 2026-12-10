@@ -575,7 +575,7 @@ router.post('/login', rateLimit(15, 60_000), (req, res) => {
        FROM users u
        LEFT JOIN customers c ON c.user_id = u.id
        LEFT JOIN drivers d ON d.user_id = u.id
-       WHERE u.mobile = ? OR u.mobile = ? OR u.email = ?`
+       WHERE u.mobile = ? OR u.mobile = ? OR lower(u.email) = lower(?)`
     )
     .get(identifier, phone, identifier) as
     | {
@@ -610,6 +610,7 @@ router.post('/login', rateLimit(15, 60_000), (req, res) => {
     userId: user.id,
     role: user.role,
     exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    stamp: user.password_hash.slice(0, 16),
   });
   setAuthCookie(res, token);
   logActivity(user.id, 'login', 'user', user.id, user.role, req.ip);
