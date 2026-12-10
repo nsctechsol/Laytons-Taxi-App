@@ -29,6 +29,17 @@ sudo bash deploy/set-sms.sh
 
 Registration codes are sent by Firebase Phone Authentication. Create a Firebase project, turn on Phone sign-in, attach the Blaze billing plan, allow Canada under SMS region policy, and add `laytonstaxi.ca` as an authorized domain. Then run `sudo bash deploy/set-firebase.sh` and type the web app config from Project settings. Do not paste it into chat. Canada texts are about $0.01 each, and the first 10 texts each day are free. The script restarts the site.
 
+## Announcement email
+
+Office announcements are saved in the app and emailed from `info@laytonstaxi.ca`. On the server, after the site is installed:
+
+```bash
+cd /opt/laytons-taxi
+sudo bash deploy/set-mail.sh
+```
+
+Press Enter to keep the Hostinger mail host, port 465, and `info@laytonstaxi.ca`. Type that mailbox password at the prompt. Do not paste it into chat. People with no email address on their account still see the message in the app.
+
 ## Office login
 
 The dispatch office is at `/admin`. To replace the email or password, on the server:

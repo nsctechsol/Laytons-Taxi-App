@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -487,12 +487,38 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     loadSettings,
   ]);
 
-  // Live Fleet WebSocket Updates
+  const fleetIds = useRef(new Set<number>());
+  const fleetReloadAt = useRef(0);
+  fleetIds.current = new Set(fleetDrivers.map((driver) => driver.driver_id));
+
+  const refreshOpenSections = (kind: 'trip' | 'driver' | 'complaint') => {
+    if (kind === 'trip') {
+      if (section === 'overview') void loadOverview();
+      if (section === 'bookings') void loadBookings();
+      if (section === 'live_map') void loadFleet();
+    }
+    if (kind === 'driver') {
+      if (section === 'live_map') void loadFleet();
+      if (section === 'overview') void loadOverview();
+      if (section === 'drivers') void loadDrivers();
+    }
+    if (kind === 'complaint' && section === 'complaints') void loadComplaints();
+  };
+
+  // Live office updates. The server names these events; the screen reloads the list that is open.
   usePortalWebSocket(token, (event, payload) => {
     if (event === 'fleet_location') {
       const driverId = Number(payload.driver_id);
       const lat = Number(payload.latitude);
       const lng = Number(payload.longitude);
+      if (!fleetIds.current.has(driverId)) {
+        const now = Date.now();
+        if (section === 'live_map' && now - fleetReloadAt.current > 2000) {
+          fleetReloadAt.current = now;
+          void loadFleet();
+        }
+        return;
+      }
       setFleetDrivers((prev) => {
         const idx = prev.findIndex((d) => d.driver_id === driverId);
         if (idx === -1) return prev;
@@ -507,10 +533,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         };
         return next;
       });
-    } else if (event === 'booking_update' || event === 'driver_status') {
-      if (section === 'live_map') void loadFleet();
-      if (section === 'overview') void loadOverview();
-      if (section === 'bookings') void loadBookings();
+      return;
+    }
+    if (event === 'booking_created' || event === 'booking_update') {
+      refreshOpenSections('trip');
+      return;
+    }
+    if (event === 'driver_availability' || event === 'driver_status' || event === 'driver_registered' || event === 'fleet_pruned') {
+      refreshOpenSections('driver');
+      return;
+    }
+    if (event === 'new_complaint') {
+      refreshOpenSections('complaint');
     }
   });
 
@@ -698,7 +732,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const handleSendAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch('admin', '/api/admin/announcements', {
+      const res = await apiFetch<{
+        email: { configured: boolean; sent: number; failed: number; skipped: number };
+      }>('admin', '/api/admin/announcements', {
         method: 'POST',
         body: JSON.stringify({
           target_role: announceRole,
@@ -708,7 +744,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       });
       setAnnounceTitle('');
       setAnnounceMessage('');
-      showToast('ok', 'Announcement broadcast to users.');
+      const mail = res.email;
+      if (!mail.configured) {
+        showToast('ok', 'Saved in the app. Email is not connected on the server yet.');
+        return;
+      }
+      const parts = [`Saved in the app and emailed ${mail.sent}.`];
+      if (mail.skipped > 0) parts.push(`${mail.skipped} have no email address.`);
+      if (mail.failed > 0) parts.push(`${mail.failed} could not be sent.`);
+      showToast(mail.failed > 0 ? 'err' : 'ok', parts.join(' '));
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Announcement failed.');
     }
@@ -1954,8 +1998,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             <div className="rounded-xl border border-slate-200 bg-white p-5 h-fit">
               <div className="flex items-center gap-2 mb-3">
                 <Bell className="w-4 h-4 text-amber-600" />
-                <h2 className="text-sm font-bold text-slate-900">Send Broadcast Announcement</h2>
+                <h2 className="text-sm font-bold text-slate-900">Send announcement</h2>
               </div>
+              <p className="text-xs leading-relaxed text-slate-500">
+                People see it in the app, and it is also emailed from info@laytonstaxi.ca to everyone in the group who has an email address.
+              </p>
               <form onSubmit={(e) => void handleSendAnnouncement(e)} className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Target Audience</label>
@@ -1995,7 +2042,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   type="submit"
                   className="w-full rounded-lg bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
                 >
-                  Broadcast Announcement
+                  Send in the app and by email
                 </button>
               </form>
             </div>

@@ -4,6 +4,7 @@ import express from 'express';
 import multer from 'multer';
 import { requireAuth, requireRole, type AuthedRequest } from '../auth.ts';
 import { createNotification, db, getSettingsMap, logActivity, uploadsDir } from '../db.ts';
+import { sendAnnouncementEmails } from '../mail.ts';
 import { broadcastToAdmins, clearDispatchTimer, sendToUser } from '../realtime.ts';
 
 const router = express.Router();
@@ -724,12 +725,16 @@ router.put('/settings', uploadLogo.single('app_logo_file'), (req: AuthedRequest,
 });
 
 // System Announcements
-router.post('/announcements', (req: AuthedRequest, res) => {
+router.post('/announcements', async (req: AuthedRequest, res) => {
   const targetRole = String(req.body.target_role || 'all') as 'customer' | 'driver' | 'all';
   const title = String(req.body.title || '').trim();
   const message = String(req.body.message || '').trim();
   if (!title || !message) {
     res.status(400).json({ error: 'Title and message are required.' });
+    return;
+  }
+  if (!['customer', 'driver', 'all'].includes(targetRole)) {
+    res.status(400).json({ error: 'Choose customers, drivers, or both.' });
     return;
   }
   createNotification({
@@ -738,8 +743,31 @@ router.post('/announcements', (req: AuthedRequest, res) => {
     message,
     type: 'announcement',
   });
-  logActivity(req.user!.id, 'announcement_sent', 'notification', null, `${targetRole}: ${title}`, req.ip);
-  res.json({ ok: true });
+
+  const roles = targetRole === 'all' ? ['customer', 'driver'] : [targetRole];
+  const people = db
+    .prepare(
+      `SELECT email
+       FROM users
+       WHERE role IN (${roles.map(() => '?').join(',')})
+         AND status != 'suspended'`
+    )
+    .all(...roles) as Array<{ email: string | null }>;
+  const recipients = people
+    .map((person) => (person.email || '').trim())
+    .filter((address) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
+  const email = await sendAnnouncementEmails({ title, message, recipients });
+  const skipped = people.length - recipients.length;
+
+  logActivity(
+    req.user!.id,
+    'announcement_sent',
+    'notification',
+    null,
+    `${targetRole}: ${title}; emailed ${email.sent}`,
+    req.ip
+  );
+  res.json({ ok: true, email: { ...email, skipped: Math.max(0, skipped) } });
 });
 
 export default router;
