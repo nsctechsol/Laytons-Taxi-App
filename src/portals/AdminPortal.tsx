@@ -19,6 +19,7 @@ import {
   Navigation,
   Plus,
   RefreshCw,
+  Trash2,
   Search,
   Settings,
   ShieldCheck,
@@ -302,6 +303,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [driverStatusFilter, setDriverStatusFilter] = useState<string>('all');
   const [driverSearch, setDriverSearch] = useState('');
   const [driverActionTarget, setDriverActionTarget] = useState<{ driver: AdminDriver; action: 'reject' | 'suspend' } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: 'customer' | 'driver';
+    id: number;
+    name: string;
+    mobile: string;
+  } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [driverActionReason, setDriverActionReason] = useState('');
   const [driverRidesModal, setDriverRidesModal] = useState<{ driver: AdminDriver; rides: Ride[] } | null>(null);
   const [docPreview, setDocPreview] = useState<{
@@ -673,6 +682,29 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       URL.revokeObjectURL(docPreview.blobUrl);
     }
     setDocPreview(null);
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (!deleteTarget) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      const path =
+        deleteTarget.kind === 'driver'
+          ? `/api/admin/drivers/${deleteTarget.id}`
+          : `/api/admin/customers/${deleteTarget.id}`;
+      await apiFetch('admin', path, { method: 'DELETE' });
+      const removed = deleteTarget;
+      setDeleteTarget(null);
+      showToast('ok', `${removed.kind === 'driver' ? 'Driver' : 'Customer'} ${removed.name} was deleted.`);
+      if (removed.kind === 'driver') void loadDrivers();
+      else void loadCustomers();
+      void loadOverview();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Could not delete this account.');
+    } finally {
+      setDeleteBusy(false);
+    }
   };
 
   const openDriverRides = async (driver: AdminDriver) => {
@@ -1339,7 +1371,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         <button
                           type="button"
                           onClick={() => void openDriverRides(drv)}
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                          className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                         >
                           Ride History
                         </button>
@@ -1347,7 +1379,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleDriverDecision(drv.id, drv.approval_status === 'suspended' ? 'activate' : 'approve')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap"
+                            className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer whitespace-nowrap"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             {drv.approval_status === 'suspended' ? 'Activate' : 'Approve'}
@@ -1360,7 +1392,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               setDriverActionTarget({ driver: drv, action: 'reject' });
                               setDriverActionReason('');
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer whitespace-nowrap"
+                            className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer whitespace-nowrap"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             Reject
@@ -1373,11 +1405,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               setDriverActionTarget({ driver: drv, action: 'suspend' });
                               setDriverActionReason('');
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
+                            className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer whitespace-nowrap"
                           >
                             Suspend
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeleteTarget({ kind: 'driver', id: drv.id, name: drv.full_name, mobile: drv.mobile });
+                          }}
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
                       </div>
                     </div>
 
@@ -1485,7 +1528,77 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+            <div className="space-y-3 md:hidden">
+              {customers.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-white px-4 py-8 text-center text-sm text-slate-500">
+                  No registered customers found.
+                </div>
+              ) : (
+                customers.map((c) => (
+                  <article key={c.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900">{c.full_name}</h3>
+                        <p className="mt-1 text-xs text-slate-600">{c.mobile}</p>
+                        {c.email && <p className="text-xs text-slate-400">{c.email}</p>}
+                        <p className="mt-1 text-xs text-slate-500">
+                          {c.city}, {c.country} · {c.total_rides} rides · {Number(c.average_rating || 5).toFixed(1)}★
+                        </p>
+                      </div>
+                      <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold capitalize ${statusChipStyle(c.user_status)}`}>
+                        {c.user_status}
+                      </span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void openCustomerRides(c)}
+                        className="min-h-11 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 cursor-pointer"
+                      >
+                        Rides
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCustomer(c);
+                          setCustForm({
+                            full_name: c.full_name,
+                            email: c.email || '',
+                            city: c.city,
+                            country: c.country,
+                          });
+                        }}
+                        className="min-h-11 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleCustomerStatus(c)}
+                        className={`min-h-11 rounded-lg px-3 text-xs font-semibold text-white cursor-pointer ${
+                          c.user_status === 'suspended' ? 'bg-emerald-600' : 'bg-rose-600'
+                        }`}
+                      >
+                        {c.user_status === 'suspended' ? 'Activate' : 'Suspend'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteTarget({ kind: 'customer', id: c.id, name: c.full_name, mobile: c.mobile });
+                        }}
+                        className="inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+
+            <div className="hidden rounded-xl border border-slate-200 bg-white overflow-hidden md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-500 uppercase">
@@ -1556,6 +1669,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 }`}
                               >
                                 {c.user_status === 'suspended' ? 'Activate' : 'Suspend'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteError(null);
+                                  setDeleteTarget({ kind: 'customer', id: c.id, name: c.full_name, mobile: c.mobile });
+                                }}
+                                className="inline-flex min-h-11 items-center gap-1 rounded border border-rose-300 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                Delete
                               </button>
                             </div>
                           </td>
@@ -2619,6 +2743,46 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       </div>
 
       {/* MODALS */}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/50 p-4 sm:items-center">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl" role="dialog" aria-modal="true">
+            <h3 className="text-base font-bold text-slate-950">
+              Delete this {deleteTarget.kind}?
+            </h3>
+            <p className="mt-2 text-sm font-semibold text-slate-800">
+              {deleteTarget.name}
+              <span className="font-normal text-slate-500"> · {deleteTarget.mobile}</span>
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {deleteTarget.kind === 'driver'
+                ? 'This removes the driver account and vehicle. They will not be able to sign in. Finished trips stay on the customer record. This cannot be undone.'
+                : 'This removes the customer account. They will not be able to sign in, and their bookings are removed. This cannot be undone.'}
+            </p>
+            {deleteError && (
+              <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{deleteError}</p>
+            )}
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => setDeleteTarget(null)}
+                className="min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => void confirmDeleteAccount()}
+                className="min-h-11 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
+              >
+                {deleteBusy ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Driver Reject / Suspend Reason Modal */}
       {driverActionTarget && (

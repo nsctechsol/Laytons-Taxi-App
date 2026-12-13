@@ -290,6 +290,57 @@ router.post('/documents/:id/verify', (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
+const activeRideStatuses = [
+  'Driver Assigned',
+  'Driver Accepted',
+  'Driver Arriving',
+  'Driver Arrived',
+  'Trip Started',
+];
+
+router.delete('/drivers/:id', (req: AuthedRequest, res) => {
+  const driverId = Number(req.params.id);
+  const driver = db
+    .prepare(
+      `SELECT d.id, d.user_id, u.full_name, u.mobile
+       FROM drivers d
+       INNER JOIN users u ON u.id = d.user_id
+       WHERE d.id = ?`
+    )
+    .get(driverId) as { id: number; user_id: number; full_name: string; mobile: string } | undefined;
+  if (!driver) {
+    res.status(404).json({ error: 'Driver not found.' });
+    return;
+  }
+
+  const active = db
+    .prepare(
+      `SELECT id FROM rides
+       WHERE driver_id = ? AND status IN (${activeRideStatuses.map(() => '?').join(', ')})
+       LIMIT 1`
+    )
+    .get(driverId, ...activeRideStatuses) as { id: number } | undefined;
+  if (active) {
+    res.status(409).json({
+      error: 'This driver has a ride in progress. Finish or cancel it before deleting the account.',
+    });
+    return;
+  }
+
+  const openRides = db.prepare('SELECT id FROM rides WHERE driver_id = ?').all(driverId) as Array<{ id: number }>;
+  for (const ride of openRides) clearDispatchTimer(ride.id);
+
+  db.transaction(() => {
+    db.prepare('UPDATE rides SET driver_id = NULL, vehicle_id = NULL WHERE driver_id = ?').run(driverId);
+    db.prepare('DELETE FROM notifications WHERE user_id = ?').run(driver.user_id);
+    db.prepare('DELETE FROM drivers WHERE id = ?').run(driverId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(driver.user_id);
+  })();
+
+  logActivity(req.user!.id, 'driver_deleted', 'driver', driverId, driver.full_name, req.ip);
+  res.json({ ok: true });
+});
+
 router.get('/drivers/:id/rides', (req, res) => {
   const rides = db
     .prepare(
@@ -351,6 +402,49 @@ router.put('/customers/:id', (req: AuthedRequest, res) => {
   })();
 
   logActivity(req.user!.id, 'customer_updated', 'customer', customerId, undefined, req.ip);
+  res.json({ ok: true });
+});
+
+router.delete('/customers/:id', (req: AuthedRequest, res) => {
+  const customerId = Number(req.params.id);
+  const customer = db
+    .prepare(
+      `SELECT c.id, c.user_id, u.full_name, u.mobile
+       FROM customers c
+       INNER JOIN users u ON u.id = c.user_id
+       WHERE c.id = ?`
+    )
+    .get(customerId) as { id: number; user_id: number; full_name: string; mobile: string } | undefined;
+  if (!customer) {
+    res.status(404).json({ error: 'Customer not found.' });
+    return;
+  }
+
+  const active = db
+    .prepare(
+      `SELECT id FROM rides
+       WHERE customer_id = ? AND status IN (${activeRideStatuses.map(() => '?').join(', ')})
+       LIMIT 1`
+    )
+    .get(customerId, ...activeRideStatuses) as { id: number } | undefined;
+  if (active) {
+    res.status(409).json({
+      error: 'This customer has a ride in progress. Finish or cancel it before deleting the account.',
+    });
+    return;
+  }
+
+  const rides = db.prepare('SELECT id FROM rides WHERE customer_id = ?').all(customerId) as Array<{ id: number }>;
+  for (const ride of rides) clearDispatchTimer(ride.id);
+
+  db.transaction(() => {
+    db.prepare('DELETE FROM rides WHERE customer_id = ?').run(customerId);
+    db.prepare('DELETE FROM notifications WHERE user_id = ?').run(customer.user_id);
+    db.prepare('DELETE FROM customers WHERE id = ?').run(customerId);
+    db.prepare('DELETE FROM users WHERE id = ?').run(customer.user_id);
+  })();
+
+  logActivity(req.user!.id, 'customer_deleted', 'customer', customerId, customer.full_name, req.ip);
   res.json({ ok: true });
 });
 
