@@ -1,7 +1,6 @@
 import React from 'react';
 import { ArrowRight, Car, Clock3, MapPin, ShieldCheck } from 'lucide-react';
 import { AdvancedMarker, AidhMap, AidhMapProvider, Pin } from '../components/MapsComponents.tsx';
-import { NightClosed } from './NightClosed.tsx';
 import { useServiceWindow } from '../lib/useServiceWindow.ts';
 import type { AppRoute } from '../lib/router.ts';
 import type { PlatformConfig } from '../types.ts';
@@ -14,7 +13,7 @@ interface LandingPageProps {
 const STEPS = [
   {
     title: 'Set the pickup',
-    detail: 'Search a street in Truro, or use your location. Add the drop-off and see the distance.',
+    detail: 'Search a street in Truro, or use your location. Choose an evening pickup time, then add the drop-off.',
   },
   {
     title: 'Choose the car',
@@ -35,53 +34,37 @@ export const LandingPage: React.FC<LandingPageProps> = ({ config, onOpen }) => {
     <div className="bg-slate-950 text-white">
       <div className="mx-auto grid max-w-6xl gap-10 px-5 pb-14 pt-10 sm:px-8 sm:pt-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
         <div>
-          <p className={`text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300 ${hours.open ? '' : 'text-center'}`}>{place}</p>
-          {hours.open ? (
-            <>
-              <h1 className="mt-4 font-display text-[2rem] font-extrabold leading-[1.05] tracking-tight min-[380px]:text-4xl sm:text-5xl">
-                Book a taxi in Truro.
-              </h1>
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-300">
-                Layton’s Taxi takes you across Truro and the surrounding area. Set your pickup, see the fare, and watch the driver on the way.
-              </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => onOpen('customer')}
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-base font-bold text-slate-950 cursor-pointer hover:bg-amber-300 sm:w-auto"
-                >
-                  Book a ride
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpen('driver')}
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-base font-semibold text-white cursor-pointer hover:bg-white/10 sm:w-auto"
-                >
-                  <Car className="h-4 w-4" />
-                  Driver sign in
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="flex flex-col items-center text-center">
-              <NightClosed
-                tone="dark"
-                openLabel={hours.openLabel}
-                closeLabel={hours.closeLabel}
-                nowLabel={hours.nowLabel}
-              />
-              <button
-                type="button"
-                onClick={() => onOpen('driver')}
-                className="inline-flex min-h-11 items-center text-sm font-semibold text-slate-300 underline underline-offset-4 cursor-pointer hover:text-white"
-              >
-                Already on a ride? Driver sign in
-              </button>
-            </div>
-          )}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300">{place}</p>
+          <h1 className="mt-4 font-display text-[2rem] font-extrabold leading-[1.05] tracking-tight min-[380px]:text-4xl sm:text-5xl">
+            Book a taxi in Truro.
+          </h1>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-300">
+            Layton’s Taxi takes you across Truro and the surrounding area. Set your pickup, see the fare, and watch the driver on the way.
+          </p>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-amber-200">
+            Night rides run from {hours.openLabel} until {hours.closeLabel} Nova Scotia time
+            {hours.open ? '.' : `. Book this morning for a pickup in tonight’s window.`}
+          </p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <button
+              type="button"
+              onClick={() => onOpen('customer')}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-base font-bold text-slate-950 cursor-pointer hover:bg-amber-300 sm:w-auto"
+            >
+              Book a ride
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpen('driver')}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-base font-semibold text-white cursor-pointer hover:bg-white/10 sm:w-auto"
+            >
+              <Car className="h-4 w-4" />
+              Driver sign in
+            </button>
+          </div>
 
-          <div className={`mt-8 flex flex-wrap gap-2 text-[12px] text-slate-300 ${hours.open ? '' : 'justify-center'}`}>
+          <div className="mt-8 flex flex-wrap gap-2 text-[12px] text-slate-300">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
               <MapPin className="h-3.5 w-3.5 text-amber-400" />
               Pickup anywhere in town
@@ -114,7 +97,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ config, onOpen }) => {
         </div>
       </div>
 
-      {hours.open && (
       <div className="border-t border-white/10 bg-slate-900">
         <div className="mx-auto grid max-w-6xl gap-4 px-5 py-10 sm:px-8 sm:grid-cols-3">
           {STEPS.map((step, index) => (
@@ -137,22 +119,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ config, onOpen }) => {
           </span>
         </div>
       </div>
-      )}
-      {!hours.open && (
-        <div className="border-t border-white/10 bg-slate-900">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] text-xs text-slate-500 sm:px-8">
-            <p>Layton’s Taxi · Truro, Nova Scotia</p>
-            <span className="inline-flex items-center gap-4">
-              <button type="button" onClick={() => onOpen('privacy')} className="inline-flex min-h-11 items-center underline hover:text-slate-300 cursor-pointer">
-                Privacy
-              </button>
-              <button type="button" onClick={() => onOpen('admin')} className="inline-flex min-h-11 items-center underline hover:text-slate-300 cursor-pointer">
-                Dispatch office
-              </button>
-            </span>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

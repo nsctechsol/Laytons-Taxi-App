@@ -35,6 +35,7 @@ import {
   usePortalWebSocket,
 } from '../lib/api.ts';
 import { rideStatusLabel } from '../lib/rideStatus.ts';
+import { formatPickupAt } from '../lib/serviceHours.ts';
 import { useServiceWindow } from '../lib/useServiceWindow.ts';
 import { NightClosed } from '../app/NightClosed.tsx';
 import { readDeviceLocation, watchDeviceLocation } from '../lib/deviceLocation.ts';
@@ -957,6 +958,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                     <div className="rounded-lg border border-slate-200 p-3">
                       <p className="text-slate-500">Customer Pickup Location</p>
                       <p className="font-semibold text-slate-900 mt-0.5">{activeRide.pickup_address}</p>
+                      {activeRide.pickup_at && (
+                        <p className="mt-1 font-semibold text-amber-800">{formatPickupAt(activeRide.pickup_at)}</p>
+                      )}
                     </div>
                     <div className="rounded-lg border border-slate-200 p-3">
                       <p className="text-slate-500">Destination</p>

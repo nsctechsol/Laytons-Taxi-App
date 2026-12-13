@@ -29,8 +29,8 @@ import {
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
 import { apiFetch, clearPortalSession, formatMoney, usePortalWebSocket } from '../lib/api.ts';
 import { rideStatusLabel } from '../lib/rideStatus.ts';
+import { formatPickupAt } from '../lib/serviceHours.ts';
 import { useServiceWindow } from '../lib/useServiceWindow.ts';
-import { NightClosed } from '../app/NightClosed.tsx';
 import { readDeviceLocation, type DeviceLocationError } from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
@@ -55,6 +55,7 @@ type CustomerTab = 'book' | 'history' | 'notifications' | 'profile';
 export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, config, onLogout }) => {
   const [tab, setTab] = useState<CustomerTab>('book');
   const hours = useServiceWindow(config.service_open_time, config.service_close_time);
+  const [pickupAt, setPickupAt] = useState('');
   const [pickup, setPickup] = useState<LatLng | null>(null);
   const [pickupAddress, setPickupAddress] = useState('');
   const [destination, setDestination] = useState<LatLng | null>(null);
@@ -279,6 +280,13 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
     void loadNearbyDrivers(pickup, searchRadiusKm);
   }, [pickup?.lat, pickup?.lng, searchRadiusKm, activeRide, loadNearbyDrivers]);
 
+  useEffect(() => {
+    if (!hours.slots.length) return;
+    if (!hours.slots.some((slot) => slot.value === pickupAt)) {
+      setPickupAt(hours.slots[0].value);
+    }
+  }, [hours.slots, pickupAt]);
+
   // WebSocket real-time events
   const { connected: wsConnected } = usePortalWebSocket(token, (event, payload) => {
     if (event === 'driver_location') {
@@ -365,6 +373,10 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
       setBookingError('Please set both pickup and destination locations.');
       return;
     }
+    if (!pickupAt) {
+      setBookingError(`Choose a pickup time between ${hours.openLabel} and ${hours.closeLabel}.`);
+      return;
+    }
     setBookingError(null);
     setBookingBusy(true);
     setRatingSubmitted(false);
@@ -383,6 +395,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
           estimated_distance_km: routeDistanceKm,
           estimated_duration_min: routeDurationMin,
           search_radius_km: searchRadiusKm,
+          pickup_at: pickupAt,
         }),
       });
       setActiveRide(res.ride);
@@ -566,11 +579,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
         </div>
       </div>
 
-      {tab === 'book' && !hours.open && !activeRide && (
-        <NightClosed openLabel={hours.openLabel} closeLabel={hours.closeLabel} nowLabel={hours.nowLabel} />
-      )}
-
-      {tab === 'book' && (hours.open || activeRide) && (
+      {tab === 'book' && (
         <div className="flex min-h-0 flex-1 flex-col lg:grid lg:h-[calc(100dvh-var(--app-header)-3rem)] lg:grid-cols-[410px_1fr] lg:overflow-hidden">
           {/* Left Booking / Active Ride Panel */}
           <aside className="relative z-20 order-2 space-y-4 overflow-y-auto border-r border-slate-200 bg-white p-4 lg:order-1 lg:h-full lg:p-5">
@@ -625,6 +634,11 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                     <div>
                       <p className="text-slate-500">Pickup</p>
                       <p className="font-medium text-slate-900">{activeRide.pickup_address}</p>
+                      {activeRide.pickup_at && (
+                        <p className="mt-1 font-semibold text-amber-800">
+                          {formatPickupAt(activeRide.pickup_at)}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-start gap-2 pt-1 border-t border-slate-100">
@@ -908,6 +922,30 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
 
                 {/* Destination input */}
                 <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">Pickup time</label>
+                  <div className="relative">
+                    <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <select
+                      value={pickupAt}
+                      onChange={(e) => setPickupAt(e.target.value)}
+                      className="w-full appearance-none rounded-lg border border-slate-300 bg-white py-2.5 pl-10 pr-8 text-sm font-medium text-slate-900"
+                    >
+                      {hours.slots.map((slot) => (
+                        <option key={slot.value} value={slot.value}>
+                          {slot.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Night rides run from {hours.openLabel} until {hours.closeLabel} Nova Scotia time.
+                    {hours.open
+                      ? ' Choose now or a later time in this evening’s window.'
+                      : ` Book now for tonight’s window.`}
+                  </p>
+                </div>
+
+                <div className="space-y-1">
                   <label className="block text-xs font-semibold text-slate-700">Destination</label>
                   <PlaceAutocompleteInput
                     value={destinationAddress}
@@ -1159,6 +1197,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                   <p className="text-sm text-slate-500">to {r.destination_address}</p>
                   <p className="mt-2 text-xs text-slate-600">
                     {rideStatusLabel(r.status, 'customer', r.cancellation_reason)} · {r.driver_name || 'Not chosen yet'} · {r.category_name}
+                    {r.pickup_at ? ` · ${formatPickupAt(r.pickup_at)}` : ''}
                   </p>
                 </button>
               ))}
@@ -1180,7 +1219,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                     <tr key={r.id} className="hover:bg-slate-50">
                       <td className="py-3 px-4">
                         <p className="font-mono-num font-semibold text-slate-900">{r.booking_code}</p>
-                        <p className="text-slate-500">{r.created_at}</p>
+                        <p className="text-slate-500">{r.pickup_at ? formatPickupAt(r.pickup_at) : r.created_at}</p>
                       </td>
                       <td className="py-3 px-4 max-w-xs">
                         <p className="truncate text-slate-900 font-medium">{r.pickup_address}</p>

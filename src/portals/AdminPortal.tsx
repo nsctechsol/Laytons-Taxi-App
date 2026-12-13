@@ -40,6 +40,7 @@ import {
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
 import { apiFetch, apiUrl, clearPortalSession, formatMoney, getPortalSession, usePortalWebSocket } from '../lib/api.ts';
 import { rideStatusLabel } from '../lib/rideStatus.ts';
+import { formatPickupAt } from '../lib/serviceHours.ts';
 import { useServiceWindow } from '../lib/useServiceWindow.ts';
 import type { AuthUser, PlatformConfig, Ride, VehicleCategory } from '../types.ts';
 
@@ -1238,6 +1239,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         <p className="text-[11px] text-slate-600 mt-1 truncate">
                           {r.customer_name} · {r.driver_name || 'Waiting for a driver'}
                         </p>
+                        {r.pickup_at && (
+                          <p className="text-[11px] font-semibold text-amber-800 mt-0.5">{formatPickupAt(r.pickup_at)}</p>
+                        )}
                       </button>
                     ))}
                   </div>
@@ -1641,6 +1645,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <td className="px-4 py-3">
                             <div className="font-mono font-bold text-slate-900">{b.booking_code}</div>
                             <div className="text-[11px] text-slate-500">{b.category_name}</div>
+                            <div className="text-[11px] text-slate-500">{formatPickupAt(b.pickup_at || b.created_at)}</div>
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-semibold text-slate-900">{b.customer_name}</div>
@@ -2174,8 +2179,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
               <h2 className="text-sm font-bold text-slate-950">Night ride hours</h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                Nova Scotia time is {nightHours.nowLabel}. Rides are {nightHours.open ? 'open' : 'closed'} right now.
-                Outside these hours the app shows “Layton's Taxi Night Rides. Starts from {nightHours.openLabel}.”
+                Nova Scotia time is {nightHours.nowLabel}. Drivers can go online {nightHours.open ? 'right now' : `from ${nightHours.openLabel}`}.
+                Customers can book at any hour, but pickup times stay between {nightHours.openLabel} and {nightHours.closeLabel}.
               </p>
               <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -2857,7 +2862,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               {selectedBookingDetail.vehicle_plate ? `(${selectedBookingDetail.vehicle_plate})` : ''}
             </p>
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-1">
-              <p><strong>Requested:</strong> {new Date(`${selectedBookingDetail.created_at.replace(' ', 'T')}Z`).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
+              <p><strong>Pickup time:</strong> {formatPickupAt(selectedBookingDetail.pickup_at || selectedBookingDetail.created_at)}</p>
               <p><strong>Pickup:</strong> {selectedBookingDetail.pickup_address}</p>
               <p><strong>Destination:</strong> {selectedBookingDetail.destination_address}</p>
               <p className="tabular-nums">
@@ -2889,7 +2894,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             <div className="mt-4 space-y-2 text-sm text-slate-800">
               <p><span className="text-slate-500">Phone</span><br />{officeAlerts[0].customer_phone || 'Not given'}</p>
               <p><span className="text-slate-500">Email</span><br />{officeAlerts[0].customer_email || 'Not given'}</p>
-              <p><span className="text-slate-500">Requested</span><br />{officeAlerts[0].requested_at ? new Date(officeAlerts[0].requested_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Just now'}</p>
+              <p><span className="text-slate-500">Pickup time</span><br />{officeAlerts[0].requested_at ? formatPickupAt(officeAlerts[0].requested_at) : 'Just now'}</p>
               <p><span className="text-slate-500">Pickup</span><br />{officeAlerts[0].pickup_address}</p>
               <p><span className="text-slate-500">Drop-off</span><br />{officeAlerts[0].destination_address}</p>
             </div>

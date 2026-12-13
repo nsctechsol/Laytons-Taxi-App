@@ -8,7 +8,7 @@ import {
   haversineDistanceKm,
   isValidLatLng,
 } from '../geo.ts';
-import { serviceWindow } from '../../src/lib/serviceHours.ts';
+import { isValidPickupAt, parseStoredUtc, serviceWindow, toSqliteUtc } from '../../src/lib/serviceHours.ts';
 import { notifyTripByEmail } from '../mail.ts';
 import {
   broadcastToAdmins,
@@ -120,13 +120,16 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
     return;
   }
 
-  const hours = serviceWindow(getSettingsMap().service_open_time, getSettingsMap().service_close_time);
-  if (!hours.open) {
-    res.status(403).json({
-      error: `Layton's Taxi night rides start from ${hours.openLabel}. Booking is closed until then.`,
+  const settings = getSettingsMap();
+  const hours = serviceWindow(settings.service_open_time, settings.service_close_time);
+  const pickupAtRaw = String(req.body.pickup_at || '').trim();
+  if (!pickupAtRaw || !isValidPickupAt(pickupAtRaw, settings.service_open_time, settings.service_close_time)) {
+    res.status(400).json({
+      error: `Choose a pickup time between ${hours.openLabel} and ${hours.closeLabel} Nova Scotia time.`,
     });
     return;
   }
+  const pickupAt = parseStoredUtc(pickupAtRaw)!;
 
   const activeExisting = db
     .prepare(
@@ -187,8 +190,8 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
            booking_code, customer_id, vehicle_category_id,
            pickup_address, pickup_lat, pickup_lng,
            destination_address, destination_lat, destination_lng,
-           estimated_distance_km, estimated_duration_min, estimated_fare, status
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Searching for Driver')`
+           estimated_distance_km, estimated_duration_min, estimated_fare, pickup_at, status
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Searching for Driver')`
       )
       .run(
         bookingCode,
@@ -202,7 +205,8 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
         destLng,
         distanceKm,
         durationMin,
-        fare.total_fare
+        fare.total_fare,
+        toSqliteUtc(pickupAt)
       );
 
     const rideId = Number(rideRes.lastInsertRowid);
@@ -219,14 +223,14 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
     userId: req.user!.id,
     targetRole: 'customer',
     title: 'Booking Created',
-    message: `Booking ${bookingCode} is with the office. A driver will be chosen for you.`,
+    message: `Booking ${bookingCode} is with the office for pickup at ${pickupAt.toLocaleString('en-US', { timeZone: 'America/Halifax', weekday: 'short', hour: 'numeric', minute: '2-digit' })}. A driver will be chosen for you.`,
     type: 'booking_created',
     rideId: createdRideId,
   });
   createNotification({
     targetRole: 'admin',
     title: 'New Ride Booking',
-    message: `${customerUser.full_name} (${customerUser.mobile}) booked ${bookingCode}: ${pickupAddress} -> ${destAddress}.`,
+    message: `${customerUser.full_name} (${customerUser.mobile}) booked ${bookingCode} for ${pickupAt.toLocaleString('en-US', { timeZone: 'America/Halifax', weekday: 'short', hour: 'numeric', minute: '2-digit' })}: ${pickupAddress} -> ${destAddress}.`,
     type: 'new_booking',
     rideId: createdRideId,
   });
@@ -238,7 +242,8 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
     customer_email: customerUser.email || '',
     pickup_address: pickupAddress,
     destination_address: destAddress,
-    requested_at: new Date().toISOString(),
+    requested_at: pickupAt.toISOString(),
+    pickup_at: pickupAt.toISOString(),
     estimated_fare: fare.total_fare,
     category_name: category?.name || '',
   });

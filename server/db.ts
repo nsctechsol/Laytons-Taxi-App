@@ -188,6 +188,7 @@ export function initDatabase(): void {
       started_at TEXT,
       completed_at TEXT,
       cancelled_at TEXT,
+      pickup_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -335,6 +336,12 @@ export function initDatabase(): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  const rideColumns = db.prepare(`PRAGMA table_info(rides)`).all() as Array<{ name: string }>;
+  if (!rideColumns.some((column) => column.name === 'pickup_at')) {
+    db.exec(`ALTER TABLE rides ADD COLUMN pickup_at TEXT`);
+    db.exec(`UPDATE rides SET pickup_at = created_at WHERE pickup_at IS NULL`);
+  }
 
   // Seed default vehicle categories & fare rules if empty
   const catCount = (db.prepare('SELECT COUNT(*) as c FROM vehicle_categories').get() as { c: number }).c;

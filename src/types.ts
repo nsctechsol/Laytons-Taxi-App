@@ -148,6 +148,7 @@ export interface Ride {
   additional_charges?: number | null;
   total_fare?: number | null;
   my_rating?: number | null;
+  pickup_at?: string | null;
   created_at: string;
   completed_at?: string | null;
 }

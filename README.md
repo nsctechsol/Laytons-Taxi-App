@@ -19,8 +19,9 @@ requests at all. Plus a real Android app built with Capacitor.
 
 Night rides follow Nova Scotia time. They run from 5:00 PM until 6:00 AM unless
 the office changes both times under **Admin → Settings → Night ride hours**.
-Outside that window the site shows “Layton's Taxi Night Rides. Starts from …”
-and new bookings stay closed. A ride that is already underway can still be finished.
+Customers can book in the morning; the pickup-time list only offers times in that
+evening window. Drivers go online when the window is open. A ride that is already
+underway can still be finished.
 
 | City overview (z12) | Neighbourhoods (z13) |
 | --- | --- |
