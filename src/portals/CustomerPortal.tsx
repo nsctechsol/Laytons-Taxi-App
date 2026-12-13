@@ -36,7 +36,6 @@ import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
   AuthUser,
   FareEstimate,
-  NearbyDriver,
   NotificationItem,
   PlatformConfig,
   Ride,
@@ -68,10 +67,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
   const [routeDurationMin, setRouteDurationMin] = useState(0);
   const [categories, setCategories] = useState<Array<VehicleCategory & { fare?: FareEstimate }>>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number>(2);
-  const [searchRadiusKm, setSearchRadiusKm] = useState<number>(config.default_search_radius_km || 5);
-  const [nearbyDrivers, setNearbyDrivers] = useState<NearbyDriver[]>([]);
-  const [searchingDrivers, setSearchingDrivers] = useState(false);
-
   const [rides, setRides] = useState<Ride[]>([]);
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
   const [liveDriverLoc, setLiveDriverLoc] = useState<{
@@ -83,7 +78,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
 
   const [bookingBusy, setBookingBusy] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
-  const [noDriversFound, setNoDriversFound] = useState(false);
 
   // Post-trip Rating & Complaint
   const [ratingStars, setRatingStars] = useState(5);
@@ -205,28 +199,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
     }
   }, []);
 
-  const loadNearbyDrivers = useCallback(
-    async (coords: LatLng, radius: number, catId?: number) => {
-      setSearchingDrivers(true);
-      try {
-        const q = new URLSearchParams({
-          lat: String(coords.lat),
-          lng: String(coords.lng),
-          radius_km: String(radius),
-        });
-        if (catId) q.set('category_id', String(catId));
-        const res = await apiFetch<{ drivers: NearbyDriver[] }>('customer', `/api/nearby-drivers?${q.toString()}`);
-        setNearbyDrivers(res.drivers);
-        setNoDriversFound(res.drivers.length === 0);
-      } catch {
-        setNearbyDrivers([]);
-      } finally {
-        setSearchingDrivers(false);
-      }
-    },
-    []
-  );
-
   // Initial load
   useEffect(() => {
     detectCurrentLocation();
@@ -270,12 +242,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
       })
       .catch(() => {});
   }, [pickup?.lat, pickup?.lng, destination?.lat, destination?.lng, routeDistanceKm, routeDurationMin]);
-
-  // Refresh nearby drivers whenever pickup or radius changes
-  useEffect(() => {
-    if (!pickup || activeRide) return;
-    void loadNearbyDrivers(pickup, searchRadiusKm);
-  }, [pickup?.lat, pickup?.lng, searchRadiusKm, activeRide, loadNearbyDrivers]);
 
   useEffect(() => {
     if (!hours.slots.length) return;
@@ -391,7 +357,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
           vehicle_category_id: selectedCategoryId,
           estimated_distance_km: routeDistanceKm,
           estimated_duration_min: routeDurationMin,
-          search_radius_km: searchRadiusKm,
           pickup_at: pickupAt,
         }),
       });
@@ -400,11 +365,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
       await loadRides();
       await loadNotifications();
     } catch (err: unknown) {
-      const e = err as { message?: string; data?: { no_drivers?: boolean } };
-      setBookingError(e.message || 'Could not place booking.');
-      if (e.data?.no_drivers) {
-        setNoDriversFound(true);
-      }
+      setBookingError(err instanceof Error ? err.message : 'Could not place booking.');
     } finally {
       setBookingBusy(false);
     }
@@ -490,18 +451,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
       setBookingError(err instanceof Error ? err.message : 'Profile update failed.');
     }
   };
-
-  const mapMarkers = useMemo(() => {
-    if (activeRide) return [];
-    return nearbyDrivers.map((d) => ({
-      id: d.driver_id,
-      lat: d.latitude,
-      lng: d.longitude,
-      title: `${d.first_name} · ${d.category_name}`,
-      subtitle: `${d.vehicle_label} · ${d.distance_km} km away · ${d.average_rating.toFixed(1)}★`,
-      iconKey: d.icon_key,
-    }));
-  }, [nearbyDrivers, activeRide]);
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
   const unreadNotifs = notifications.filter((n) => !n.is_read).length;
@@ -958,7 +907,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
 
                 {/* Journey metrics */}
                 {pickup && destination && (
-                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-center">
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-center">
                     <div>
                       <p className="text-[11px] text-slate-500">Distance</p>
                       <p className="text-sm font-bold font-mono-num text-slate-900">{routeDistanceKm.toFixed(2)} km</p>
@@ -967,47 +916,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                       <p className="text-[11px] text-slate-500">Est. Time</p>
                       <p className="text-sm font-bold font-mono-num text-slate-900">{routeDurationMin} min</p>
                     </div>
-                    <div>
-                      <p className="text-[11px] text-slate-500">Drivers ({searchRadiusKm}km)</p>
-                      <p className="text-sm font-bold font-mono-num text-slate-900">{nearbyDrivers.length}</p>
-                    </div>
                   </div>
                 )}
-
-                {/* Nearby driver availability notice & radius controls */}
-                <div className="rounded-lg border border-slate-200 p-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-800">
-                      {searchingDrivers
-                        ? 'Scanning nearby drivers...'
-                        : `${nearbyDrivers.length} available driver(s) within ${searchRadiusKm} km`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => pickup && void loadNearbyDrivers(pickup, searchRadiusKm)}
-                      className="text-amber-700 font-semibold hover:underline cursor-pointer"
-                    >
-                      Refresh
-                    </button>
-                  </div>
-                  {noDriversFound && (
-                    <div className="text-slate-600 space-y-2">
-                      <p>No online approved drivers found in {searchRadiusKm} km.</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {[10, 20, 35].map((r) => (
-                          <button
-                            key={r}
-                            type="button"
-                            onClick={() => setSearchRadiusKm(r)}
-                            className="px-2.5 py-1 rounded-md border border-slate-300 bg-white font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
-                          >
-                            Expand to {r} km
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
 
                 {/* Vehicle Category Selector */}
                 <div className="space-y-2">
@@ -1015,7 +925,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                   <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                     {categories.map((cat) => {
                       const active = cat.id === selectedCategoryId;
-                      const catDrivers = nearbyDrivers.filter((d) => d.category_id === cat.id).length;
                       return (
                         <button
                           key={cat.id}
@@ -1034,7 +943,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                                 {cat.name} · {cat.passenger_capacity} seats
                               </p>
                               <p className="text-[11px] text-slate-500 truncate">
-                                {catDrivers} nearby · Base {formatMoney(cat.base_fare, sym)}
+                                Base {formatMoney(cat.base_fare, sym)}
                               </p>
                             </div>
                           </div>
@@ -1123,10 +1032,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                     }}
                   />
                 )}
-
-                {/* Nearby Available Drivers */}
-                {!activeRide &&
-                  mapMarkers.map((m) => <VehicleMarkerWithPopup key={m.id} marker={m} />)}
 
                 {/* Route Polyline */}
                 <RouteLayer
