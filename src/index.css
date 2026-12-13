@@ -127,15 +127,22 @@ summary,
   background: #2380cd;
 }
 
-.startup-clip {
+/* Center the vertical clip. The transform stays on the frame: a transform
+   on the video itself keeps the poster painted over the frames on phones. */
+.startup-frame {
   position: absolute;
   top: 0;
   left: 50%;
   height: 100%;
   width: auto;
-  max-width: none;
   aspect-ratio: 9 / 16;
   transform: translateX(-50%);
+}
+
+.startup-clip {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center center;
   background: transparent;
