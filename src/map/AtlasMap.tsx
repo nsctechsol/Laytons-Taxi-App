@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -640,6 +641,69 @@ interface PlaceAutocompleteProps {
   biasCenter?: LatLng | null;
 }
 
+interface SuggestionMenuBox {
+  top: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+  /** The field has left the scrollport, so the list leaves with it. */
+  hidden: boolean;
+}
+
+/** True when the field is fully outside the viewport or a scrolling ancestor. */
+function fieldScrolledOut(node: HTMLElement, rect: DOMRect): boolean {
+  if (rect.height <= 0) return false;
+  let limitTop = 0;
+  let limitBottom = window.innerHeight;
+  let el: HTMLElement | null = node.parentElement;
+  while (el) {
+    const overflowY = window.getComputedStyle(el).overflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'hidden') {
+      const bounds = el.getBoundingClientRect();
+      if (bounds.height > 1) {
+        limitTop = Math.max(limitTop, bounds.top);
+        limitBottom = Math.min(limitBottom, bounds.bottom);
+      }
+    }
+    el = el.parentElement;
+  }
+  return rect.bottom <= limitTop + 1 || rect.top >= limitBottom - 1;
+}
+
+/** Place the suggestion list on the input. Downward lists sit on the field's bottom edge. */
+function readSuggestionMenuBox(node: HTMLElement, menu: HTMLElement | null): SuggestionMenuBox | null {
+  const rect = node.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const bottomGap = window.innerWidth < 1024 ? 88 : 12;
+  const spaceBelow = window.innerHeight - rect.bottom - bottomGap;
+  const spaceAbove = rect.top - 12;
+  const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
+  const maxHeight = Math.round(Math.max(96, Math.min(256, openUp ? spaceAbove : spaceBelow)));
+  let top = rect.bottom + 4;
+  if (openUp) {
+    // A short list is only as tall as its rows. Sit that box on the field, not the max height.
+    if (menu) menu.style.maxHeight = `${maxHeight}px`;
+    const height = menu && menu.offsetHeight > 0 ? menu.offsetHeight : maxHeight;
+    top = rect.top - height - 4;
+  }
+  return {
+    // 4px gap matches the field edge. No viewport clamp: the list leaves with the field.
+    top: Math.round(top),
+    left: Math.round(rect.left),
+    width: Math.round(rect.width),
+    maxHeight,
+    hidden: fieldScrolledOut(node, rect),
+  };
+}
+
+function paintSuggestionMenu(menu: HTMLElement, box: SuggestionMenuBox) {
+  menu.style.top = `${box.top}px`;
+  menu.style.left = `${box.left}px`;
+  menu.style.width = `${box.width}px`;
+  menu.style.maxHeight = `${box.maxHeight}px`;
+  menu.style.visibility = box.hidden ? 'hidden' : 'visible';
+}
+
 export const PlaceAutocompleteInput: React.FC<PlaceAutocompleteProps> = ({
   value,
   onChange,
@@ -651,26 +715,28 @@ export const PlaceAutocompleteInput: React.FC<PlaceAutocompleteProps> = ({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(0);
-  const [menuBox, setMenuBox] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+  const [menuBox, setMenuBox] = useState<SuggestionMenuBox | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const menuRef = useRef<HTMLUListElement | null>(null);
   const pickedRef = useRef(false);
 
   const measure = useCallback(() => {
     const node = inputRef.current;
     if (!node) return;
-    const rect = node.getBoundingClientRect();
-    const bottomGap = window.innerWidth < 1024 ? 88 : 12;
-    const spaceBelow = window.innerHeight - rect.bottom - bottomGap;
-    const spaceAbove = rect.top - 12;
-    const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(96, Math.min(256, openUp ? spaceAbove : spaceBelow));
-    setMenuBox({
-      top: openUp ? Math.max(8, rect.top - maxHeight - 4) : rect.bottom + 4,
-      left: rect.left,
-      width: rect.width,
-      maxHeight,
-    });
+    const next = readSuggestionMenuBox(node, menuRef.current);
+    if (!next) return;
+    if (menuRef.current) paintSuggestionMenu(menuRef.current, next);
+    setMenuBox((prev) =>
+      prev &&
+      prev.top === next.top &&
+      prev.left === next.left &&
+      prev.width === next.width &&
+      prev.maxHeight === next.maxHeight &&
+      prev.hidden === next.hidden
+        ? prev
+        : next
+    );
   }, []);
 
   useEffect(() => {
@@ -711,23 +777,48 @@ export const PlaceAutocompleteInput: React.FC<PlaceAutocompleteProps> = ({
     };
   }, [value, biasCenter?.lat, biasCenter?.lng, measure]);
 
+  // Re-apply after every commit so a render cannot leave the portaled list behind the field.
+  useLayoutEffect(() => {
+    if (open) measure();
+  });
+
   useEffect(() => {
     const onDocDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (wrapRef.current?.contains(target)) return;
+      // The list is portaled to document.body. A press on a suggestion must
+      // not close the menu before the click selects it.
       if (target instanceof Element && target.closest('[role="listbox"]')) return;
       setOpen(false);
     };
+    // Scroll does not bubble. Capture on document includes the booking panel,
+    // which is its own overflow box; a window listener never sees that scroll.
     const onReposition = () => measure();
     document.addEventListener('mousedown', onDocDown);
-    window.addEventListener('resize', onReposition);
+    document.addEventListener('scroll', onReposition, true);
     window.addEventListener('scroll', onReposition, true);
+    window.addEventListener('resize', onReposition);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', onReposition);
+    viewport?.addEventListener('scroll', onReposition);
+    // Follow the field on every frame while the list is open, including scrolls
+    // that do not deliver an event until they end.
+    let frame = 0;
+    const track = () => {
+      if (open) measure();
+      frame = window.requestAnimationFrame(track);
+    };
+    if (open) frame = window.requestAnimationFrame(track);
     return () => {
       document.removeEventListener('mousedown', onDocDown);
-      window.removeEventListener('resize', onReposition);
+      document.removeEventListener('scroll', onReposition, true);
       window.removeEventListener('scroll', onReposition, true);
+      window.removeEventListener('resize', onReposition);
+      viewport?.removeEventListener('resize', onReposition);
+      viewport?.removeEventListener('scroll', onReposition);
+      if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [measure]);
+  }, [measure, open]);
 
   const select = (item: { address: string; lat: number; lng: number }) => {
     pickedRef.current = true;
@@ -805,10 +896,17 @@ export const PlaceAutocompleteInput: React.FC<PlaceAutocompleteProps> = ({
         menuBox &&
         createPortal(
           <ul
+            ref={menuRef}
             role="listbox"
             onMouseDown={(event) => event.stopPropagation()}
             className="fixed z-[200] max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl divide-y divide-slate-100"
-            style={{ top: menuBox.top, left: menuBox.left, width: menuBox.width, maxHeight: menuBox.maxHeight }}
+            style={{
+              top: menuBox.top,
+              left: menuBox.left,
+              width: menuBox.width,
+              maxHeight: menuBox.maxHeight,
+              visibility: menuBox.hidden ? 'hidden' : 'visible',
+            }}
           >
             {loading && suggestions.length === 0 ? (
               <li className="px-3 py-3 text-sm text-slate-500">Searching Truro addresses…</li>
