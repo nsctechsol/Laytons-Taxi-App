@@ -401,9 +401,9 @@ router.post('/rides/:id/status', (req: AuthedRequest, res) => {
   }
 
   const allowedTransitions: Record<string, string[]> = {
-    'Driver Assigned': ['Trip Started'],
-    'Driver Accepted': ['Trip Started'],
-    'Driver Arriving': ['Trip Started'],
+    'Driver Assigned': ['Driver Arriving', 'Driver Arrived', 'Trip Started'],
+    'Driver Accepted': ['Driver Arriving', 'Driver Arrived', 'Trip Started'],
+    'Driver Arriving': ['Driver Arrived', 'Trip Started'],
     'Driver Arrived': ['Trip Started'],
     'Trip Started': ['Trip Completed'],
   };
