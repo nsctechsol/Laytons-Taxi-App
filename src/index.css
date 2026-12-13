@@ -122,31 +122,21 @@ summary,
 
 .startup-splash {
   overflow: hidden;
+  /* Daytime sky from the top of the vertical clip. Wide windows show this
+     beside the video. Phones crop the sides, so the street still fills the screen. */
+  background: #2380cd;
 }
 
-/* Blurred full-bleed still behind the clip so a tall phone has no black bars. */
-.startup-fill,
 .startup-clip {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  top: 0;
+  left: 50%;
   height: 100%;
+  width: auto;
+  max-width: none;
+  aspect-ratio: 9 / 16;
+  transform: translateX(-50%);
+  object-fit: cover;
   object-position: center center;
-}
-
-.startup-fill {
-  object-fit: cover;
-  filter: blur(22px);
-  transform: scale(1.12);
-}
-
-.startup-clip {
-  object-fit: cover;
-}
-
-/* Cover on a tall screen slices the title. Fit the whole frame instead. */
-@media (max-aspect-ratio: 11/10), (min-aspect-ratio: 2/1) {
-  .startup-clip {
-    object-fit: contain;
-  }
+  background: transparent;
 }
