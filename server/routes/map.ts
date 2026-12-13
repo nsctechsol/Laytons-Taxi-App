@@ -1,5 +1,5 @@
 import express from 'express';
-import { db, getSettingsMap } from '../db.ts';
+import { getSettingsMap } from '../db.ts';
 import { isValidLatLng } from '../geo.ts';
 import {
   ATLAS_VERSION,
@@ -9,10 +9,10 @@ import {
   mapCountries,
   mapReverse,
   mapRoute,
-  mapSearch,
   resolveMapCenter,
   searchContext,
 } from '../map/index.ts';
+import { searchPlaces } from '../map/geocode.ts';
 import { getCities, getCountryMeta } from '../map/store.ts';
 
 const router = express.Router();
@@ -69,7 +69,7 @@ router.get('/cities', (req, res) => {
 });
 
 /** Own place search: bundled gazetteer + generated street grid + ride history. */
-router.get('/search', (req, res) => {
+router.get('/search', (req, res, next) => {
   const q = String(req.query.q || '').trim();
   if (q.length < 2) {
     res.json({ suggestions: [] });
@@ -79,36 +79,9 @@ router.get('/search', (req, res) => {
   const lng = Number(req.query.lng);
   const context = searchContext(getSettingsMap());
   const bias = isValidLatLng(lat, lng) ? { lat, lng } : context.bias;
-  const results = mapSearch(q, bias, context.scope);
-
-  // Also match addresses the customer has already booked before.
-  try {
-    const like = `%${q}%`;
-    const rows = db
-      .prepare(
-        `SELECT pickup_address AS address, pickup_lat AS lat, pickup_lng AS lng FROM rides
-         WHERE pickup_address LIKE ?
-         UNION
-         SELECT destination_address AS address, destination_lat AS lat, destination_lng AS lng FROM rides
-         WHERE destination_address LIKE ?
-         LIMIT 4`
-      )
-      .all(like, like) as Array<{ address: string; lat: number; lng: number }>;
-    for (const row of rows) {
-      if (!row.address || !isValidLatLng(row.lat, row.lng)) continue;
-      if (results.some((item) => item.address === row.address)) continue;
-      results.push({
-        address: row.address,
-        lat: row.lat,
-        lng: row.lng,
-        kind: 'landmark',
-      });
-    }
-  } catch {
-    // rides table may not exist on a fresh install
-  }
-
-  res.json({ suggestions: results.slice(0, 8), engine: 'atlas' });
+  void searchPlaces(q, bias, context.scope)
+    .then((results) => res.json({ suggestions: results, engine: 'atlas' }))
+    .catch(next);
 });
 
 /** Own reverse geocoder: nearest generated street + real city/country names. */

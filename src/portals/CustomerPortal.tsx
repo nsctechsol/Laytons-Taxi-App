@@ -142,10 +142,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                 ? 'GPS permission denied. Enable location access or click the map to choose your pickup point.'
                 : 'Unable to determine current GPS location. Tap the map to choose your pickup point.')
         );
-        if (!pickup) {
-          setPickup(mapHome);
-          setPickupAddress(`Click map or search to set pickup in ${mapHomeLabel}`);
-        }
+        if (!pickup) setPickup(mapHome);
       });
   }, [reverseGeocode, pickup, mapHome.lat, mapHome.lng, mapHomeLabel]);
 
@@ -582,7 +579,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
       {tab === 'book' && (
         <div className="flex min-h-0 flex-1 flex-col lg:grid lg:h-[calc(100dvh-var(--app-header)-3rem)] lg:grid-cols-[410px_1fr] lg:overflow-hidden">
           {/* Left Booking / Active Ride Panel */}
-          <aside className="relative z-20 order-2 space-y-4 overflow-y-auto border-r border-slate-200 bg-white p-4 lg:order-1 lg:h-full lg:p-5">
+          <aside className="relative z-30 order-2 space-y-4 overflow-y-auto overflow-x-visible border-r border-slate-200 bg-white p-4 lg:order-1 lg:h-full lg:p-5">
             <div className="mx-auto h-1.5 w-12 rounded-full bg-slate-300 lg:hidden" aria-hidden="true" />
             {gpsError && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2">
@@ -915,8 +912,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                       setPickup({ lat: p.lat, lng: p.lng });
                       setPickupAddress(p.address);
                     }}
-                    placeholder="Detecting GPS or search pickup..."
-                    biasCenter={pickup}
+                    placeholder="Type a pickup street or place"
+                    biasCenter={pickup || mapHome}
                   />
                 </div>
 
@@ -954,8 +951,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                       setDestination({ lat: p.lat, lng: p.lng });
                       setDestinationAddress(p.address);
                     }}
-                    placeholder="Search destination or click map..."
-                    biasCenter={pickup}
+                    placeholder="Type a drop-off street or place"
+                    biasCenter={pickup || mapHome}
                   />
                 </div>
 

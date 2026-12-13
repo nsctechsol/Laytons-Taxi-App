@@ -16,7 +16,8 @@ import customerRoutes from './server/routes/customer.ts';
 import driverRoutes from './server/routes/driver.ts';
 import adminRoutes from './server/routes/admin.ts';
 import mapRoutes from './server/routes/map.ts';
-import { mapReverse, mapRoute, mapSearch, resolveMapCenter, searchContext } from './server/map/index.ts';
+import { mapReverse, mapRoute, resolveMapCenter, searchContext } from './server/map/index.ts';
+import { searchPlaces } from './server/map/geocode.ts';
 import { firebaseWebConfig } from './server/firebasePhone.ts';
 import { serviceWindow } from './src/lib/serviceHours.ts';
 
@@ -182,7 +183,7 @@ app.get('/api/geocode/reverse', (req, res) => {
   });
 });
 
-app.get('/api/places/autocomplete', (req, res) => {
+app.get('/api/places/autocomplete', (req, res, next) => {
   const q = String(req.query.q || '').trim();
   const lat = Number(req.query.lat);
   const lng = Number(req.query.lng);
@@ -190,11 +191,11 @@ app.get('/api/places/autocomplete', (req, res) => {
     res.json({ suggestions: [] });
     return;
   }
-  // Results are scoped to the country/city configured in the admin console; the
-  // map centre is the default bias when the client does not send one.
   const context = searchContext(getSettingsMap());
   const bias = isValidLatLng(lat, lng) ? { lat, lng } : context.bias;
-  res.json({ suggestions: mapSearch(q, bias, context.scope) });
+  void searchPlaces(q, bias, context.scope)
+    .then((suggestions) => res.json({ suggestions }))
+    .catch(next);
 });
 
 app.get('/api/route', (req, res) => {

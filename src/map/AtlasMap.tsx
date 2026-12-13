@@ -7,9 +7,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, LocateFixed, MapPin, Minus, Plus, Search, X } from 'lucide-react';
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
-import { apiUrl } from '../lib/api.ts';
+import { apiFetch, apiUrl } from '../lib/api.ts';
 import { TileBackground } from './TileBackground.tsx';
 import { useTileSettings } from './tiles.ts';
 import {
@@ -629,11 +630,34 @@ export const PlaceAutocompleteInput: React.FC<PlaceAutocompleteProps> = ({
   const [suggestions, setSuggestions] = useState<Array<{ address: string; lat: number; lng: number }>>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [active, setActive] = useState(0);
+  const [menuBox, setMenuBox] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const pickedRef = useRef(false);
+
+  const measure = useCallback(() => {
+    const node = inputRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const bottomGap = window.innerWidth < 1024 ? 88 : 12;
+    const spaceBelow = window.innerHeight - rect.bottom - bottomGap;
+    const spaceAbove = rect.top - 12;
+    const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(96, Math.min(256, openUp ? spaceAbove : spaceBelow));
+    setMenuBox({
+      top: openUp ? Math.max(8, rect.top - maxHeight - 4) : rect.bottom + 4,
+      left: rect.left,
+      width: rect.width,
+      maxHeight,
+    });
+  }, []);
 
   useEffect(() => {
     const query = value.trim();
     if (query.length < 2) {
       setSuggestions([]);
+      setLoading(false);
       return;
     }
     let cancelled = false;
@@ -645,58 +669,97 @@ export const PlaceAutocompleteInput: React.FC<PlaceAutocompleteProps> = ({
           params.set('lat', String(biasCenter.lat));
           params.set('lng', String(biasCenter.lng));
         }
-        const response = await fetch(apiUrl(`/api/places/autocomplete?${params.toString()}`));
-        if (!response.ok) throw new Error('Autocomplete failed');
-        const data = (await response.json()) as {
-          suggestions?: Array<{ address: string; lat: number; lng: number }>;
-        };
-        if (!cancelled) setSuggestions(data.suggestions || []);
+        const data = await apiFetch<{ suggestions?: Array<{ address: string; lat: number; lng: number }> }>(
+          null,
+          `/api/places/autocomplete?${params.toString()}`
+        );
+        if (!cancelled) {
+          setSuggestions(data.suggestions || []);
+          setActive(0);
+          measure();
+        }
       } catch {
         if (!cancelled) setSuggestions([]);
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }, 240);
+    }, 220);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [value, biasCenter?.lat, biasCenter?.lng]);
+  }, [value, biasCenter?.lat, biasCenter?.lng, measure]);
 
-  const wrapRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const onDocDown = (event: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node | null;
+      if (wrapRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[role="listbox"]')) return;
+      setOpen(false);
     };
+    const onReposition = () => measure();
     document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
-  }, []);
+    window.addEventListener('resize', onReposition);
+    window.addEventListener('scroll', onReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('resize', onReposition);
+      window.removeEventListener('scroll', onReposition, true);
+    };
+  }, [measure]);
 
   const select = (item: { address: string; lat: number; lng: number }) => {
+    pickedRef.current = true;
     onChange(item.address);
     onPlaceSelected(item);
     setSuggestions([]);
     setOpen(false);
   };
 
+  const showMenu = open && value.trim().length >= 2;
+
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className="relative z-40">
       <div className="relative flex items-center">
         <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
         <input
+          ref={inputRef}
           type="text"
           value={value}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={showMenu}
+          aria-autocomplete="list"
           onChange={(event) => {
+            pickedRef.current = false;
             onChange(event.target.value);
             setOpen(true);
+            measure();
           }}
-          onFocus={() => suggestions.length > 0 && setOpen(true)}
+          onFocus={() => {
+            if (pickedRef.current) {
+              pickedRef.current = false;
+              return;
+            }
+            if (value.trim().length >= 2) setOpen(true);
+            measure();
+          }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') setOpen(false);
-            else if (event.key === 'Enter' && open && suggestions[0]) {
+            if (event.key === 'Escape') {
+              setOpen(false);
+              return;
+            }
+            if (!open || suggestions.length === 0) return;
+            if (event.key === 'ArrowDown') {
               event.preventDefault();
-              select(suggestions[0]);
+              setActive((index) => (index + 1) % suggestions.length);
+            } else if (event.key === 'ArrowUp') {
+              event.preventDefault();
+              setActive((index) => (index - 1 + suggestions.length) % suggestions.length);
+            } else if (event.key === 'Enter') {
+              event.preventDefault();
+              select(suggestions[active] || suggestions[0]);
             }
           }}
           placeholder={placeholder}
@@ -718,26 +781,39 @@ export const PlaceAutocompleteInput: React.FC<PlaceAutocompleteProps> = ({
         )}
       </div>
 
-      {open && (suggestions.length > 0 || loading) && (
-        <ul className="absolute z-30 mt-1 w-full rounded-lg border border-slate-200 bg-white shadow-lg max-h-64 overflow-y-auto divide-y divide-slate-100">
-          {loading && suggestions.length === 0 ? (
-            <li className="px-3 py-2.5 text-xs text-slate-500">Finding places in Atlas…</li>
-          ) : (
-            suggestions.map((item, index) => (
-              <li key={`${item.lat}-${item.lng}-${index}`}>
-                <button
-                  type="button"
-                  onClick={() => select(item)}
-                  className="w-full text-left px-3 py-2.5 text-xs text-slate-800 hover:bg-slate-50 flex items-start gap-2 cursor-pointer"
-                >
-                  <MapPin className="w-3.5 h-3.5 text-amber-600 mt-0.5 shrink-0" />
-                  <span>{item.address}</span>
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      )}
+      {showMenu &&
+        menuBox &&
+        createPortal(
+          <ul
+            role="listbox"
+            onMouseDown={(event) => event.stopPropagation()}
+            className="fixed z-[200] max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl divide-y divide-slate-100"
+            style={{ top: menuBox.top, left: menuBox.left, width: menuBox.width, maxHeight: menuBox.maxHeight }}
+          >
+            {loading && suggestions.length === 0 ? (
+              <li className="px-3 py-3 text-sm text-slate-500">Searching Truro addresses…</li>
+            ) : suggestions.length === 0 ? (
+              <li className="px-3 py-3 text-sm text-slate-500">No matching addresses. Try a street name in Truro.</li>
+            ) : (
+              suggestions.map((item, index) => (
+                <li key={`${item.address}-${index}`} role="option" aria-selected={index === active}>
+                  <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => select(item)}
+                    className={`flex min-h-11 w-full items-start gap-2 px-3 py-2.5 text-left text-sm cursor-pointer ${
+                      index === active ? 'bg-amber-50 text-slate-950' : 'text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <span>{item.address}</span>
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>,
+          document.body
+        )}
     </div>
   );
 };
