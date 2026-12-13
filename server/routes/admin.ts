@@ -3,8 +3,9 @@ import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
 import { requireAuth, requireRole, type AuthedRequest } from '../auth.ts';
-import { createNotification, db, getSettingsMap, logActivity, uploadsDir } from '../db.ts';
+import { createNotification, db, getSettingsMap, hashPassword, logActivity, uploadsDir } from '../db.ts';
 import { sendAnnouncementEmails } from '../mail.ts';
+import { normalizeMobile } from '../sms.ts';
 import { broadcastToAdmins, clearDispatchTimer, sendToUser } from '../realtime.ts';
 
 const router = express.Router();
@@ -41,7 +42,7 @@ router.get('/overview', (_req, res) => {
 
   const recentBookings = db
     .prepare(
-      `SELECT r.id, r.booking_code, r.status, r.estimated_fare, r.final_fare, r.created_at,
+      `SELECT r.id, r.booking_code, r.status, r.cancellation_reason, r.estimated_fare, r.final_fare, r.created_at,
               cu.full_name as customer_name, du.full_name as driver_name, vc.name as category_name
        FROM rides r
        INNER JOIN customers c ON c.id = r.customer_id
@@ -83,7 +84,8 @@ router.get('/live-fleet', (_req, res) => {
 
   const activeRides = db
     .prepare(
-      `SELECT r.*, cu.full_name as customer_name, du.full_name as driver_name, vc.name as category_name
+      `SELECT r.*, cu.full_name as customer_name, cu.mobile as customer_mobile, cu.email as customer_email,
+              du.full_name as driver_name, vc.name as category_name
        FROM rides r
        INNER JOIN customers c ON c.id = r.customer_id
        INNER JOIN users cu ON cu.id = c.user_id
@@ -139,6 +141,73 @@ router.get('/drivers', (req, res) => {
   }
 
   res.json({ drivers });
+});
+
+// The office creates every driver account. Drivers do not register themselves.
+router.post('/drivers', (req: AuthedRequest, res) => {
+  const fullName = String(req.body.full_name || '').trim();
+  const mobile = normalizeMobile(String(req.body.mobile || '')) || '';
+  const email = String(req.body.email || '').trim();
+  const password = String(req.body.password || '');
+  const make = String(req.body.make || '').trim();
+  const model = String(req.body.model || '').trim();
+  const year = Number(req.body.year || 0);
+  const color = String(req.body.color || '').trim();
+  const registrationNumber = String(req.body.registration_number || '').trim().toUpperCase();
+  const categoryId = Number(req.body.vehicle_category_id || 0);
+  const passengerSeats = Math.max(1, Number(req.body.passenger_seats || 4));
+
+  if (!fullName || !mobile || !password || !make || !model || !year || !color || !registrationNumber || !categoryId) {
+    res.status(400).json({ error: 'Name, phone, password, and the vehicle details are required.' });
+    return;
+  }
+  if (password.length < 6) {
+    res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    return;
+  }
+  const category = db.prepare('SELECT id FROM vehicle_categories WHERE id = ?').get(categoryId);
+  if (!category) {
+    res.status(400).json({ error: 'Choose a vehicle category.' });
+    return;
+  }
+  const existing = email
+    ? db.prepare('SELECT id FROM users WHERE mobile = ? OR email = ?').get(mobile, email)
+    : db.prepare('SELECT id FROM users WHERE mobile = ?').get(mobile);
+  if (existing) {
+    res.status(409).json({ error: 'A user with this phone number or email already exists.' });
+    return;
+  }
+  const plateExists = db.prepare('SELECT id FROM vehicles WHERE registration_number = ?').get(registrationNumber);
+  if (plateExists) {
+    res.status(409).json({ error: 'A vehicle with this plate is already registered.' });
+    return;
+  }
+
+  const passwordHash = hashPassword(password);
+  const created = db.transaction(() => {
+    const userRes = db
+      .prepare(
+        `INSERT INTO users (role, full_name, mobile, email, password_hash, mobile_verified, status)
+         VALUES ('driver', ?, ?, ?, ?, 1, 'active')`
+      )
+      .run(fullName, mobile, email || null, passwordHash);
+    const userId = Number(userRes.lastInsertRowid);
+    const drvRes = db
+      .prepare(
+        `INSERT INTO drivers (user_id, nationality, city, residential_address, approval_status, is_online, is_busy, approved_at, approved_by)
+         VALUES (?, 'Canadian', 'Truro', '', 'approved', 0, 0, datetime('now'), ?)`
+      )
+      .run(userId, req.user!.id);
+    const driverId = Number(drvRes.lastInsertRowid);
+    db.prepare(
+      `INSERT INTO vehicles (driver_id, category_id, make, model, year, color, registration_number, passenger_seats, approval_status, is_primary)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1)`
+    ).run(driverId, categoryId, make, model, year, color, registrationNumber, passengerSeats);
+    return { userId, driverId };
+  })();
+
+  logActivity(req.user!.id, 'driver_created', 'driver', created.driverId, fullName, req.ip);
+  res.status(201).json({ ok: true, driver_id: created.driverId, mobile });
 });
 
 // Approve / Reject / Suspend / Activate Driver
@@ -349,7 +418,7 @@ router.get('/bookings', (req, res) => {
   const bookings = db
     .prepare(
       `SELECT r.*, vc.name as category_name,
-              cu.full_name as customer_name, cu.mobile as customer_mobile,
+              cu.full_name as customer_name, cu.mobile as customer_mobile, cu.email as customer_email,
               du.full_name as driver_name, du.mobile as driver_mobile,
               v.make as vehicle_make, v.model as vehicle_model, v.registration_number as vehicle_plate,
               ft.base_fare, ft.distance_fare, ft.time_fare, ft.waiting_fare, ft.cancellation_fee, ft.additional_charges, ft.total_fare
@@ -429,11 +498,23 @@ router.post('/bookings/:id/assign', (req: AuthedRequest, res) => {
 
     clearDispatchTimer(rideId);
 
+    const car = db
+      .prepare(
+        `SELECT u.mobile, v.color, v.make, v.model, v.registration_number
+         FROM drivers d
+         INNER JOIN users u ON u.id = d.user_id
+         LEFT JOIN vehicles v ON v.driver_id = d.id AND v.is_primary = 1
+         WHERE d.id = ?`
+      )
+      .get(driverId) as
+      | { mobile: string; color: string | null; make: string | null; model: string | null; registration_number: string | null }
+      | undefined;
+    const carLabel = [car?.color, car?.make, car?.model].filter(Boolean).join(' ');
     createNotification({
       userId: ride.customer_user_id,
       targetRole: 'customer',
-      title: 'Driver Assigned',
-      message: `${ride.driver_name} was assigned to booking ${ride.booking_code}.`,
+      title: 'Your driver is on the way',
+      message: `${ride.driver_name}${car?.mobile ? ` (${car.mobile})` : ''} is on the way${carLabel ? ` in a ${carLabel}` : ''}${car?.registration_number ? `, plate ${car.registration_number}` : ''}.`,
       type: 'driver_assigned',
       rideId,
     });

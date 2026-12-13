@@ -34,6 +34,7 @@ import {
   playRideAlertSound,
   usePortalWebSocket,
 } from '../lib/api.ts';
+import { rideStatusLabel } from '../lib/rideStatus.ts';
 import { readDeviceLocation, watchDeviceLocation } from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
@@ -287,7 +288,12 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
       setIncoming((prev) => prev.filter((p) => p.request_id !== reqId));
       setActionNotice('Incoming ride request expired before acceptance.');
       void loadNotifications();
-    } else if (event === 'pickup_updated' || event === 'ride_status_update' || event === 'ride_assigned' || event === 'account_status') {
+    } else if (event === 'ride_assigned') {
+      setTab('ride');
+      if (config.sound_alerts_enabled) playRideAlertSound();
+      void loadDashboard();
+      void loadNotifications();
+    } else if (event === 'pickup_updated' || event === 'ride_status_update' || event === 'account_status') {
       void loadDashboard();
       void loadNotifications();
     }
@@ -432,6 +438,19 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
       setIncoming((prev) => prev.filter((r) => r.request_id !== reqId));
     } catch {
       setIncoming((prev) => prev.filter((r) => r.request_id !== reqId));
+    }
+  };
+
+  const reportRideOutcome = async (rideId: number, outcome: 'noshow' | 'customer_canceled') => {
+    setActionError(null);
+    try {
+      await apiFetch('driver', `/api/rides/${rideId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ outcome }),
+      });
+      await loadDashboard();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update this ride.');
     }
   };
 
@@ -888,7 +907,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                 <Navigation className="w-8 h-8 text-slate-400 mx-auto" />
                 <h3 className="text-base font-bold text-slate-900">No Active Ride</h3>
                 <p className="text-xs text-slate-600">
-                  Ensure your availability is toggled ON from Home to receive incoming customer requests.
+                  Stay online. The office will send you a ride when a customer is ready.
                 </p>
               </div>
             ) : (
@@ -897,7 +916,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div>
                       <p className="text-xs font-mono-num text-slate-500">{activeRide.booking_code}</p>
-                      <h3 className="text-lg font-bold text-slate-900">{activeRide.status}</h3>
+                      <h3 className="text-lg font-bold text-slate-900">
+                        {activeRide.status === 'Trip Started' ? 'Ride started' : 'Office assigned this ride'}
+                      </h3>
                     </div>
                     <span className="text-base font-bold font-mono-num text-slate-900">
                       {formatMoney(activeRide.estimated_fare, sym)}
@@ -932,36 +953,31 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                     </div>
                   </div>
 
-                  {/* Sequential Ride Status Controls */}
                   <div className="space-y-2 pt-2">
-                    {(activeRide.status === 'Driver Accepted' || activeRide.status === 'Driver Assigned') && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRideStatus(activeRide.id, 'Driver Arriving')}
-                        className="w-full py-3 rounded-xl bg-slate-900 text-sm font-bold text-white hover:bg-slate-800 cursor-pointer"
-                      >
-                        Start Heading to Pickup
-                      </button>
-                    )}
-
-                    {(activeRide.status === 'Driver Arriving' || activeRide.status === 'Driver Accepted' || activeRide.status === 'Driver Assigned') && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRideStatus(activeRide.id, 'Driver Arrived')}
-                        className="w-full py-3 rounded-xl bg-amber-500 text-sm font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
-                      >
-                        Mark Arrived at Pickup
-                      </button>
-                    )}
-
-                    {activeRide.status === 'Driver Arrived' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRideStatus(activeRide.id, 'Trip Started')}
-                        className="w-full py-3 rounded-xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-500 cursor-pointer"
-                      >
-                        Start Trip
-                      </button>
+                    {activeRide.status !== 'Trip Started' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleRideStatus(activeRide.id, 'Trip Started')}
+                          className="w-full min-h-12 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                        >
+                          Customer picked up
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void reportRideOutcome(activeRide.id, 'noshow')}
+                          className="w-full min-h-12 rounded-xl border border-slate-300 bg-white py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Customer didn't show up
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void reportRideOutcome(activeRide.id, 'customer_canceled')}
+                          className="w-full min-h-12 rounded-xl border border-red-300 py-3 text-sm font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                        >
+                          Customer canceled the ride
+                        </button>
+                      </>
                     )}
 
                     {activeRide.status === 'Trip Started' && (
@@ -998,26 +1014,11 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                           onClick={() => void handleRideStatus(activeRide.id, 'Trip Completed')}
                           className="w-full py-3 rounded-xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-500 cursor-pointer"
                         >
-                          Complete Trip & Calculate Final Fare
+                          End the ride
                         </button>
                       </div>
                     )}
 
-                    {activeRide.status !== 'Trip Started' && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await apiFetch('driver', `/api/rides/${activeRide.id}/cancel`, {
-                            method: 'POST',
-                            body: JSON.stringify({ reason: 'Cancelled by driver' }),
-                          });
-                          await loadDashboard();
-                        }}
-                        className="w-full py-2.5 rounded-xl border border-red-300 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
-                      >
-                        Cancel Assignment
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -1118,7 +1119,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                           <p className="truncate text-slate-800">{r.pickup_address}</p>
                           <p className="truncate text-slate-500">→ {r.destination_address}</p>
                         </td>
-                        <td className="py-3 px-4 text-slate-700">{r.status}</td>
+                        <td className="py-3 px-4 text-slate-700">{rideStatusLabel(r.status, 'driver', r.cancellation_reason)}</td>
                         <td className="py-3 px-4 text-right font-mono-num font-bold text-slate-900">
                           {formatMoney(r.final_fare ?? r.estimated_fare, sym)}
                         </td>

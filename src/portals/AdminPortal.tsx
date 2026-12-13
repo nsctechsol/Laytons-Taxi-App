@@ -39,6 +39,7 @@ import {
 } from '../components/MapsComponents.tsx';
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
 import { apiFetch, apiUrl, clearPortalSession, formatMoney, getPortalSession, usePortalWebSocket } from '../lib/api.ts';
+import { rideStatusLabel } from '../lib/rideStatus.ts';
 import type { AuthUser, PlatformConfig, Ride, VehicleCategory } from '../types.ts';
 
 interface AdminPortalProps {
@@ -83,6 +84,7 @@ interface OverviewData {
     customer_name: string;
     driver_name: string | null;
     category_name: string;
+    cancellation_reason?: string | null;
   }>;
   recent_logs: Array<{
     id: number;
@@ -323,7 +325,33 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [bookingFrom, setBookingFrom] = useState('');
   const [bookingTo, setBookingTo] = useState('');
   const [selectedBookingDetail, setSelectedBookingDetail] = useState<Ride | null>(null);
-  const [assignModalRide, setAssignModalRide] = useState<Ride | null>(null);
+  const [assignModalRide, setAssignModalRide] = useState<{ id: number; booking_code: string; pickup_address: string } | null>(null);
+  const [officeAlerts, setOfficeAlerts] = useState<Array<{
+    ride_id: number;
+    booking_code: string;
+    customer_name: string;
+    customer_phone: string;
+    customer_email: string;
+    pickup_address: string;
+    destination_address: string;
+    requested_at: string;
+    estimated_fare: number;
+    category_name: string;
+  }>>([]);
+  const [addingDriver, setAddingDriver] = useState(false);
+  const [newDriver, setNewDriver] = useState({
+    full_name: '',
+    mobile: '',
+    email: '',
+    password: '',
+    vehicle_category_id: '',
+    make: '',
+    model: '',
+    year: String(new Date().getFullYear()),
+    color: '',
+    registration_number: '',
+    passenger_seats: '4',
+  });
   const [assignDriverId, setAssignDriverId] = useState<string>('');
   const [assignableDrivers, setAssignableDrivers] = useState<AdminDriver[]>([]);
 
@@ -535,7 +563,34 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       });
       return;
     }
-    if (event === 'booking_created' || event === 'booking_update') {
+    if (event === 'booking_created') {
+      const name = String(payload.customer_name || '');
+      const rideId = Number(payload.ride_id);
+      if (name && rideId) {
+        setOfficeAlerts((prev) =>
+          prev.some((alert) => alert.ride_id === rideId)
+            ? prev
+            : [
+                ...prev,
+                {
+                  ride_id: rideId,
+                  booking_code: String(payload.booking_code || ''),
+                  customer_name: name,
+                  customer_phone: String(payload.customer_phone || ''),
+                  customer_email: String(payload.customer_email || ''),
+                  pickup_address: String(payload.pickup_address || ''),
+                  destination_address: String(payload.destination_address || ''),
+                  requested_at: String(payload.requested_at || ''),
+                  estimated_fare: Number(payload.estimated_fare || 0),
+                  category_name: String(payload.category_name || ''),
+                },
+              ]
+        );
+      }
+      refreshOpenSections('trip');
+      return;
+    }
+    if (event === 'booking_update') {
       refreshOpenSections('trip');
       return;
     }
@@ -665,7 +720,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     }
   };
 
-  const openAssignModal = async (ride: Ride) => {
+  const openAssignModal = async (ride: { id: number; booking_code: string; pickup_address: string }) => {
     setAssignModalRide(ride);
     setAssignDriverId('');
     try {
@@ -684,11 +739,45 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         method: 'POST',
         body: JSON.stringify({ driver_id: Number(assignDriverId) }),
       });
+      setOfficeAlerts((prev) => prev.filter((alert) => alert.ride_id !== assignModalRide.id));
       setAssignModalRide(null);
-      showToast('ok', `Driver manually assigned to ${assignModalRide.booking_code}.`);
+      showToast('ok', `Driver chosen for ${assignModalRide.booking_code}.`);
       void loadBookings();
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'Manual assignment failed.');
+    }
+  };
+
+  const handleCreateDriver = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch<{ mobile: string }>('admin', '/api/admin/drivers', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...newDriver,
+          year: Number(newDriver.year),
+          passenger_seats: Number(newDriver.passenger_seats),
+          vehicle_category_id: Number(newDriver.vehicle_category_id),
+        }),
+      });
+      setAddingDriver(false);
+      setNewDriver({
+        full_name: '',
+        mobile: '',
+        email: '',
+        password: '',
+        vehicle_category_id: '',
+        make: '',
+        model: '',
+        year: String(new Date().getFullYear()),
+        color: '',
+        registration_number: '',
+        passenger_seats: '4',
+      });
+      showToast('ok', `Driver added. They sign in with ${res.mobile}.`);
+      void loadDrivers();
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'Could not add the driver.');
     }
   };
 
@@ -980,11 +1069,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           <tr key={b.id} className="hover:bg-slate-50">
                             <td className="px-4 py-3 font-mono font-semibold text-slate-900">{b.booking_code}</td>
                             <td className="px-4 py-3 text-slate-700">{b.customer_name}</td>
-                            <td className="px-4 py-3 text-slate-600">{b.driver_name || 'Unassigned'}</td>
+                            <td className="px-4 py-3 text-slate-600">{b.driver_name || 'Not chosen yet'}</td>
                             <td className="px-4 py-3 text-slate-600">{b.category_name}</td>
                             <td className="px-4 py-3">
                               <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusChipStyle(b.status)}`}>
-                                {b.status}
+                                {rideStatusLabel(b.status, 'office', b.cancellation_reason)}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">
@@ -1047,7 +1136,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         lat: drv.latitude,
                         lng: drv.longitude,
                         title: drv.full_name,
-                        subtitle: `${drv.category_name || 'Taxi'} · ${drv.make || ''} ${drv.model || ''} (${drv.registration_number || ''}) · ${drv.is_busy ? 'On Trip' : 'Available'}`,
+                        subtitle: `${drv.category_name || 'Taxi'} · ${drv.registration_number || ''} · ${
+                          activeRides.find((ride) => ride.driver_id === drv.driver_id)?.status === 'Trip Started'
+                            ? `Customer picked up · ${activeRides.find((ride) => ride.driver_id === drv.driver_id)?.customer_name || ''}`
+                            : drv.is_busy
+                              ? 'On the way'
+                              : 'Available'
+                        }`,
                         iconKey: drv.icon_key || 'sedan',
                         isBusy: drv.is_busy === 1,
                       }}
@@ -1116,7 +1211,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         type="button"
                         onClick={() => {
                           setSelectedFleetRide(r);
-                          setMapFocus({ lat: r.pickup_lat, lng: r.pickup_lng });
+                          const driver = fleetDrivers.find((d) => d.driver_id === r.driver_id);
+                          setMapFocus(
+                            r.status === 'Trip Started' && driver
+                              ? { lat: driver.latitude, lng: driver.longitude }
+                              : { lat: r.pickup_lat, lng: r.pickup_lng }
+                          );
                         }}
                         className={`w-full text-left rounded-lg border p-2.5 cursor-pointer ${
                           selectedFleetRide?.id === r.id ? 'border-slate-900 bg-slate-50' : 'border-slate-200 hover:bg-slate-50'
@@ -1125,11 +1225,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         <div className="flex items-center justify-between">
                           <span className="font-mono text-xs font-bold text-slate-900">{r.booking_code}</span>
                           <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded border ${statusChipStyle(r.status)}`}>
-                            {r.status}
+                            {rideStatusLabel(r.status, 'office', r.cancellation_reason)}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 mt-1 truncate">
-                          {r.customer_name} · {r.driver_name || 'Searching driver'}
+                          {r.customer_name} · {r.driver_name || 'Waiting for a driver'}
                         </p>
                       </button>
                     ))}
@@ -1160,6 +1260,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingDriver(true);
+                  if (categories.length === 0) void loadCategories();
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add driver
+              </button>
               <div className="relative w-full sm:w-64">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
@@ -1460,7 +1571,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 className="rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white focus:border-slate-900 focus:outline-none"
               >
                 <option value="all">All Statuses</option>
-                <option value="pending">Searching for Driver</option>
+                <option value="pending">Waiting for a driver</option>
                 <option value="active">Active Rides</option>
                 <option value="Trip Completed">Trip Completed</option>
                 <option value="Cancelled">Cancelled</option>
@@ -1526,8 +1637,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-semibold text-slate-900">{b.customer_name}</div>
+                            <div className="text-[11px] text-slate-500">{b.customer_mobile}{b.customer_email ? ` · ${b.customer_email}` : ''}</div>
                             <div className="text-[11px] text-slate-500">
-                              Driver: {b.driver_name || 'Unassigned'}
+                              Driver: {b.driver_name || 'Not chosen yet'}
                             </div>
                           </td>
                           <td className="px-4 py-3 max-w-xs">
@@ -1536,7 +1648,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           </td>
                           <td className="px-4 py-3">
                             <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusChipStyle(b.status)}`}>
-                              {b.status}
+                              {rideStatusLabel(b.status, 'office', b.cancellation_reason)}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right font-semibold tabular-nums">
@@ -1557,7 +1669,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   onClick={() => void openAssignModal(b)}
                                   className="rounded bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
                                 >
-                                  Assign Driver
+                                  Choose driver
                                 </button>
                               )}
                             </div>
@@ -2697,16 +2809,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </button>
             </div>
             <p className="text-slate-600">
-              <strong>Status:</strong> {selectedBookingDetail.status} · <strong>Category:</strong> {selectedBookingDetail.category_name}
+              <strong>Status:</strong> {rideStatusLabel(selectedBookingDetail.status, 'office', selectedBookingDetail.cancellation_reason)} · <strong>Category:</strong> {selectedBookingDetail.category_name}
             </p>
             <p className="text-slate-600">
-              <strong>Customer:</strong> {selectedBookingDetail.customer_name} ({selectedBookingDetail.customer_mobile})
+              <strong>Customer:</strong> {selectedBookingDetail.customer_name} ({selectedBookingDetail.customer_mobile}
+              {selectedBookingDetail.customer_email ? `, ${selectedBookingDetail.customer_email}` : ''})
             </p>
             <p className="text-slate-600">
               <strong>Driver:</strong> {selectedBookingDetail.driver_name || 'Unassigned'}{' '}
               {selectedBookingDetail.vehicle_plate ? `(${selectedBookingDetail.vehicle_plate})` : ''}
             </p>
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-1">
+              <p><strong>Requested:</strong> {new Date(`${selectedBookingDetail.created_at.replace(' ', 'T')}Z`).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
               <p><strong>Pickup:</strong> {selectedBookingDetail.pickup_address}</p>
               <p><strong>Destination:</strong> {selectedBookingDetail.destination_address}</p>
               <p className="tabular-nums">
@@ -2729,15 +2843,88 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         </div>
       )}
 
+      {officeAlerts[0] && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/50 p-4 sm:items-center">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-700">New booking</p>
+            <h3 className="mt-1 text-lg font-bold text-slate-950">{officeAlerts[0].customer_name}</h3>
+            <p className="mt-1 text-sm text-slate-600">{officeAlerts[0].booking_code}{officeAlerts[0].category_name ? ` · ${officeAlerts[0].category_name}` : ''}</p>
+            <div className="mt-4 space-y-2 text-sm text-slate-800">
+              <p><span className="text-slate-500">Phone</span><br />{officeAlerts[0].customer_phone || 'Not given'}</p>
+              <p><span className="text-slate-500">Email</span><br />{officeAlerts[0].customer_email || 'Not given'}</p>
+              <p><span className="text-slate-500">Requested</span><br />{officeAlerts[0].requested_at ? new Date(officeAlerts[0].requested_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Just now'}</p>
+              <p><span className="text-slate-500">Pickup</span><br />{officeAlerts[0].pickup_address}</p>
+              <p><span className="text-slate-500">Drop-off</span><br />{officeAlerts[0].destination_address}</p>
+            </div>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setOfficeAlerts((prev) => prev.slice(1))}
+                className="min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 cursor-pointer"
+              >
+                Later{officeAlerts.length > 1 ? ` (${officeAlerts.length - 1} more)` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const alert = officeAlerts[0];
+                  void openAssignModal({
+                    id: alert.ride_id,
+                    booking_code: alert.booking_code,
+                    pickup_address: alert.pickup_address,
+                  });
+                }}
+                className="min-h-11 rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 cursor-pointer hover:bg-amber-300"
+              >
+                Choose a driver
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {addingDriver && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 sm:items-center">
+          <form onSubmit={(e) => void handleCreateDriver(e)} className="max-h-[90dvh] w-full max-w-lg space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
+            <h3 className="text-base font-bold text-slate-950">Add a driver</h3>
+            <p className="text-xs text-slate-500">They sign in with this phone number. They cannot register on their own.</p>
+            <input required value={newDriver.full_name} onChange={(e) => setNewDriver({ ...newDriver, full_name: e.target.value })} placeholder="Full name" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+            <input required value={newDriver.mobile} onChange={(e) => setNewDriver({ ...newDriver, mobile: e.target.value })} placeholder="Phone, 10 digits" inputMode="tel" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+            <input value={newDriver.email} onChange={(e) => setNewDriver({ ...newDriver, email: e.target.value })} placeholder="Email, optional" type="email" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+            <input required value={newDriver.password} onChange={(e) => setNewDriver({ ...newDriver, password: e.target.value })} placeholder="Password, at least 6 characters" type="text" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+            <select required value={newDriver.vehicle_category_id} onChange={(e) => setNewDriver({ ...newDriver, vehicle_category_id: e.target.value })} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
+              <option value="">Vehicle type</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              ))}
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <input required value={newDriver.make} onChange={(e) => setNewDriver({ ...newDriver, make: e.target.value })} placeholder="Make" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+              <input required value={newDriver.model} onChange={(e) => setNewDriver({ ...newDriver, model: e.target.value })} placeholder="Model" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+              <input required value={newDriver.year} onChange={(e) => setNewDriver({ ...newDriver, year: e.target.value })} placeholder="Year" inputMode="numeric" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+              <input required value={newDriver.color} onChange={(e) => setNewDriver({ ...newDriver, color: e.target.value })} placeholder="Color" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input required value={newDriver.registration_number} onChange={(e) => setNewDriver({ ...newDriver, registration_number: e.target.value })} placeholder="Plate" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+              <input required value={newDriver.passenger_seats} onChange={(e) => setNewDriver({ ...newDriver, passenger_seats: e.target.value })} placeholder="Seats" inputMode="numeric" className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setAddingDriver(false)} className="min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold cursor-pointer">Cancel</button>
+              <button type="submit" className="min-h-11 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white cursor-pointer">Save driver</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Manual Driver Assignment Modal */}
       {assignModalRide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={(e) => void handleManualAssign(e)}
             className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl border border-slate-200 space-y-4"
           >
             <h3 className="text-base font-bold text-slate-900">
-              Manually Assign Driver · {assignModalRide.booking_code}
+              Choose a driver · {assignModalRide.booking_code}
             </h3>
             <p className="text-xs text-slate-600">
               Pickup: {assignModalRide.pickup_address}
@@ -2751,7 +2938,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <option value="">Select available approved driver...</option>
               {assignableDrivers.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.full_name} · {d.category_name} ({d.registration_number}) {d.is_online ? '· Online' : '· Offline'}
+                  {d.full_name} · {d.mobile} · {d.category_name} ({d.registration_number}) {d.is_online ? '· Online' : '· Offline'}
                 </option>
               ))}
             </select>
@@ -2767,7 +2954,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 type="submit"
                 className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer"
               >
-                Assign & Notify
+                Send this driver
               </button>
             </div>
           </form>

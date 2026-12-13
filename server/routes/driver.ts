@@ -401,9 +401,9 @@ router.post('/rides/:id/status', (req: AuthedRequest, res) => {
   }
 
   const allowedTransitions: Record<string, string[]> = {
-    'Driver Assigned': ['Driver Arriving', 'Driver Arrived'],
-    'Driver Accepted': ['Driver Arriving', 'Driver Arrived'],
-    'Driver Arriving': ['Driver Arrived'],
+    'Driver Assigned': ['Trip Started'],
+    'Driver Accepted': ['Trip Started'],
+    'Driver Arriving': ['Trip Started'],
     'Driver Arrived': ['Trip Started'],
     'Trip Started': ['Trip Completed'],
   };
@@ -516,7 +516,7 @@ router.post('/rides/:id/status', (req: AuthedRequest, res) => {
   const notifTitleMap: Record<string, string> = {
     'Driver Arriving': 'Driver Is On The Way',
     'Driver Arrived': 'Driver Has Arrived',
-    'Trip Started': 'Your Trip Has Started',
+    'Trip Started': 'Ride started',
     'Trip Completed': 'Thanks for riding',
   };
   const symbol = getSettingsMap().currency_symbol || '$';
@@ -531,7 +531,9 @@ router.post('/rides/:id/status', (req: AuthedRequest, res) => {
     title: notifTitleMap[nextStatus] || nextStatus,
     message: completedFare
       ? `Thanks for riding with Layton's Taxi. Trip ${ride.booking_code} is complete. Fare: ${completedFare}.`
-      : `Booking ${ride.booking_code} status: ${nextStatus}.`,
+      : nextStatus === 'Trip Started'
+        ? `Your driver has picked you up. Booking ${ride.booking_code} is on the way to the drop-off.`
+        : `Booking ${ride.booking_code} status: ${nextStatus}.`,
     type: nextStatus.toLowerCase().replace(/\s+/g, '_'),
     rideId,
   });

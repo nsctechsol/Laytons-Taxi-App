@@ -12,7 +12,6 @@ import { notifyTripByEmail } from '../mail.ts';
 import {
   broadcastToAdmins,
   clearDispatchTimer,
-  dispatchNextDriverForRide,
   sendToUser,
 } from '../realtime.ts';
 
@@ -146,11 +145,6 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
     return;
   }
 
-  const settings = getSettingsMap();
-  const defaultRadius = Number(settings.default_search_radius_km || '5');
-  const radiusKm = Math.min(50, Math.max(1, Number(req.body.search_radius_km || defaultRadius)));
-  const staleThresholdSec = Math.max(30, Number(settings.stale_location_threshold_sec || '90'));
-
   const distanceKm =
     Number(req.body.estimated_distance_km) > 0
       ? Number(Number(req.body.estimated_distance_km).toFixed(2))
@@ -166,22 +160,14 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
     return;
   }
 
-  const nearbyDrivers = findEligibleNearbyDrivers({
-    pickupLat,
-    pickupLng,
-    radiusKm,
-    categoryId,
-    staleThresholdSec,
-  });
-
-  if (nearbyDrivers.length === 0) {
-    res.status(404).json({
-      error: `No available approved drivers found within ${radiusKm} km for this vehicle category.`,
-      no_drivers: true,
-      radius_km: radiusKm,
-    });
-    return;
-  }
+  const category = db.prepare('SELECT name FROM vehicle_categories WHERE id = ?').get(categoryId) as
+    | { name: string }
+    | undefined;
+  const customerUser = db.prepare('SELECT full_name, mobile, email FROM users WHERE id = ?').get(req.user!.id) as {
+    full_name: string;
+    mobile: string;
+    email: string | null;
+  };
 
   const bookingCode = `LT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
@@ -215,15 +201,7 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
     db.prepare(
       `INSERT INTO ride_status_history (ride_id, status, actor_user_id, notes)
        VALUES (?, 'Searching for Driver', ?, ?)`
-    ).run(rideId, req.user!.id, `Searching ${nearbyDrivers.length} nearby driver(s) within ${radiusKm} km`);
-
-    const insertReq = db.prepare(
-      `INSERT INTO ride_requests (ride_id, driver_id, distance_to_pickup_km, status)
-       VALUES (?, ?, ?, 'queued')`
-    );
-    for (const d of nearbyDrivers) {
-      insertReq.run(rideId, d.driver_id, d.distance_km);
-    }
+    ).run(rideId, req.user!.id, 'Waiting for the office to choose a driver');
 
     return rideId;
   })();
@@ -232,25 +210,33 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
     userId: req.user!.id,
     targetRole: 'customer',
     title: 'Booking Created',
-    message: `Booking ${bookingCode} created. Searching ${nearbyDrivers.length} nearby driver(s).`,
+    message: `Booking ${bookingCode} is with the office. A driver will be chosen for you.`,
     type: 'booking_created',
     rideId: createdRideId,
   });
   createNotification({
     targetRole: 'admin',
     title: 'New Ride Booking',
-    message: `${bookingCode}: ${pickupAddress} -> ${destAddress} ($${fare.total_fare.toFixed(2)})`,
+    message: `${customerUser.full_name} (${customerUser.mobile}) booked ${bookingCode}: ${pickupAddress} -> ${destAddress}.`,
     type: 'new_booking',
     rideId: createdRideId,
   });
-  broadcastToAdmins('booking_created', { ride_id: createdRideId, booking_code: bookingCode });
+  broadcastToAdmins('booking_created', {
+    ride_id: createdRideId,
+    booking_code: bookingCode,
+    customer_name: customerUser.full_name,
+    customer_phone: customerUser.mobile,
+    customer_email: customerUser.email || '',
+    pickup_address: pickupAddress,
+    destination_address: destAddress,
+    requested_at: new Date().toISOString(),
+    estimated_fare: fare.total_fare,
+    category_name: category?.name || '',
+  });
   logActivity(req.user!.id, 'booking_created', 'ride', createdRideId, bookingCode, req.ip);
 
-  // Trigger real-time sequential dispatch
-  dispatchNextDriverForRide(createdRideId);
-
   const ride = db.prepare('SELECT * FROM rides WHERE id = ?').get(createdRideId);
-  res.status(201).json({ ok: true, ride, candidate_count: nearbyDrivers.length });
+  res.status(201).json({ ok: true, ride });
 });
 
 // Customer ride list (active + history)
@@ -466,7 +452,16 @@ router.put('/rides/:id/pickup', requireAuth, requireRole('customer'), (req: Auth
 // Cancel Ride (Customer, Assigned Driver, or Admin)
 router.post('/rides/:id/cancel', requireAuth, (req: AuthedRequest, res) => {
   const rideId = Number(req.params.id);
-  const reason = String(req.body.reason || 'Cancelled by user').trim();
+  const outcome = String(req.body.outcome || '');
+  let reason = String(req.body.reason || 'Cancelled by user').trim();
+  let cancelledBy = req.user?.role || 'customer';
+  if (req.user?.role === 'driver' && outcome === 'noshow') {
+    cancelledBy = 'driver';
+    reason = "Customer didn't show up";
+  } else if (req.user?.role === 'driver' && outcome === 'customer_canceled') {
+    cancelledBy = 'customer';
+    reason = 'Customer canceled the ride';
+  }
 
   const ride = db
     .prepare(
@@ -520,7 +515,7 @@ router.post('/rides/:id/cancel', requireAuth, (req: AuthedRequest, res) => {
        SET status = 'Cancelled', cancelled_by = ?, cancellation_reason = ?, final_fare = ?,
            cancelled_at = datetime('now'), updated_at = datetime('now')
        WHERE id = ?`
-    ).run(u.role, reason, cancellationFee, rideId);
+    ).run(cancelledBy, reason, cancellationFee, rideId);
 
     db.prepare(
       `UPDATE ride_requests SET status = 'superseded', responded_at = datetime('now')
@@ -544,7 +539,12 @@ router.post('/rides/:id/cancel', requireAuth, (req: AuthedRequest, res) => {
   })();
 
   const fareText = `${getSettingsMap().currency_symbol || '$'}${Number(cancellationFee).toFixed(2)}`;
-  const cancelNote = `Thanks for using Layton's Taxi. Trip ${ride.booking_code} was cancelled. Fare: ${fareText}.`;
+  const cancelNote =
+    reason === "Customer didn't show up"
+      ? `The driver reported that the customer didn't show up for ${ride.booking_code}.`
+      : reason === 'Customer canceled the ride'
+        ? `The driver reported that the customer canceled ${ride.booking_code}.`
+        : `Thanks for using Layton's Taxi. Trip ${ride.booking_code} was cancelled. Fare: ${fareText}.`;
   createNotification({
     userId: ride.customer_user_id,
     targetRole: 'customer',
@@ -572,7 +572,7 @@ router.post('/rides/:id/cancel', requireAuth, (req: AuthedRequest, res) => {
   }
   void notifyTripByEmail(rideId, 'cancelled');
 
-  broadcastToAdmins('booking_update', { ride_id: rideId, status: 'Cancelled' });
+  broadcastToAdmins('booking_update', { ride_id: rideId, status: 'Cancelled', reason });
   logActivity(u.id, 'ride_cancelled', 'ride', rideId, reason, req.ip);
 
   res.json({ ok: true, status: 'Cancelled', cancellation_fee: cancellationFee });

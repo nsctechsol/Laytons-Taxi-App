@@ -274,14 +274,17 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({ portal, onAuthenticated })
               {mode === 'login'
                 ? 'Sign in to continue'
                 : mode === 'register'
-                  ? portal === 'driver'
-                    ? 'Driver & Vehicle Registration'
-                    : 'Create Customer Account'
+                  ? 'Create Customer Account'
                   : 'Reset Password'}
             </h2>
+            {portal === 'driver' && mode === 'login' && (
+              <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-500">
+                The office creates driver accounts. Sign in with the phone number they gave you.
+              </p>
+            )}
           </div>
 
-          {portal !== 'admin' && (
+          {portal === 'customer' && (
             <div className="flex w-full items-center gap-1 rounded-lg bg-slate-100 p-1 sm:w-auto">
               <button
                 type="button"

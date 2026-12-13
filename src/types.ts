@@ -121,6 +121,7 @@ export interface Ride {
   cancellation_reason?: string | null;
   customer_name?: string;
   customer_mobile?: string;
+  customer_email?: string | null;
   customer_photo?: string | null;
   customer_rating?: number;
   driver_name?: string | null;

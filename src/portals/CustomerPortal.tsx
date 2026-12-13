@@ -28,6 +28,7 @@ import {
 } from '../components/MapsComponents.tsx';
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
 import { apiFetch, clearPortalSession, formatMoney, usePortalWebSocket } from '../lib/api.ts';
+import { rideStatusLabel } from '../lib/rideStatus.ts';
 import { readDeviceLocation, type DeviceLocationError } from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
@@ -585,7 +586,15 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div>
                     <p className="text-xs text-slate-500 font-mono-num">{activeRide.booking_code}</p>
-                    <h2 className="text-lg font-bold text-slate-900">{activeRide.status}</h2>
+                    <h2 className="text-lg font-bold text-slate-900">
+                      {rideStatusLabel(activeRide.status, 'customer', activeRide.cancellation_reason)}
+                    </h2>
+                    {activeRide.status === 'Trip Started' && (
+                      <p className="mt-1 text-xs text-slate-600">Your driver has picked you up. The map follows the car.</p>
+                    )}
+                    {activeRide.status === 'Cancelled' && activeRide.cancellation_reason && (
+                      <p className="mt-1 text-xs text-slate-600">{activeRide.cancellation_reason}</p>
+                    )}
                   </div>
                   {['Trip Completed', 'Cancelled', 'No Driver Available'].includes(activeRide.status) && (
                     <button
@@ -692,9 +701,9 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                   <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-2">
                     <p className="font-semibold flex items-center gap-2">
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      Dispatching request to nearby approved drivers...
+                      Waiting for the office to choose your driver.
                     </p>
-                    <p>Each eligible driver has {config.driver_request_timeout_sec}s to accept.</p>
+                    <p>You will see the driver and the live map as soon as a car is assigned.</p>
                   </div>
                 )}
 
@@ -1142,7 +1151,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                   <p className="mt-2 text-sm font-medium text-slate-900">{r.pickup_address}</p>
                   <p className="text-sm text-slate-500">to {r.destination_address}</p>
                   <p className="mt-2 text-xs text-slate-600">
-                    {r.status} · {r.driver_name || 'Unassigned'} · {r.category_name}
+                    {rideStatusLabel(r.status, 'customer', r.cancellation_reason)} · {r.driver_name || 'Not chosen yet'} · {r.category_name}
                   </p>
                 </button>
               ))}
@@ -1174,7 +1183,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                         <p className="font-medium text-slate-900">{r.driver_name || 'Unassigned'}</p>
                         <p className="text-slate-500">{r.category_name}</p>
                       </td>
-                      <td className="py-3 px-4 font-medium text-slate-800">{r.status}</td>
+                      <td className="py-3 px-4 font-medium text-slate-800">{rideStatusLabel(r.status, 'customer', r.cancellation_reason)}</td>
                       <td className="py-3 px-4 text-right font-mono-num font-bold text-slate-900">
                         {formatMoney(r.final_fare ?? r.estimated_fare, sym)}
                       </td>

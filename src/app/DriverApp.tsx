@@ -103,7 +103,7 @@ export const DriverApp: React.FC<DriverAppProps> = ({
 
             <div className="mx-auto mt-2 flex max-w-2xl items-center justify-center gap-1.5 px-4 text-[10px] text-slate-500">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              Documents are reviewed by the operator before your first trip.
+              The office sets up your account and assigns each ride.
             </div>
           </div>
         )}
