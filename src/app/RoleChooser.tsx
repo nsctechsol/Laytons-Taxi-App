@@ -69,7 +69,7 @@ export const RoleChooser: React.FC<RoleChooserProps> = ({ config, onPick, onChan
                 Go online · accept rides · earnings and documents
               </span>
               <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-amber-400">
-                Login / Register <ChevronRight className="h-3 w-3" />
+                Sign in <ChevronRight className="h-3 w-3" />
               </span>
             </span>
           </button>
