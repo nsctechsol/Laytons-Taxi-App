@@ -567,36 +567,41 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
   return (
     <div className="min-h-[calc(100dvh-var(--app-header))] bg-slate-50 pb-[var(--phone-nav)] lg:pb-8">
       {/* Top Desktop/Mobile Strip */}
-      <div className="bg-white border-b border-slate-200 px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="hidden lg:flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
+      <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 lg:px-6">
+        <nav
+          aria-label="Driver sections"
+          className="grid w-full min-w-0 basis-full grid-cols-2 gap-2 overflow-x-hidden rounded-[1.75rem] bg-slate-100 p-1.5"
+        >
           {[
-            { id: 'home', label: 'Home & Availability', icon: Home },
-            { id: 'ride', label: activeRide ? 'Current Ride (Active)' : 'Current Ride', icon: Navigation },
-            { id: 'history', label: 'History & Earnings', icon: History },
-            { id: 'vehicle', label: 'Vehicle', icon: Car },
-            { id: 'documents', label: 'Documents', icon: FileText },
-            { id: 'ratings', label: 'Ratings', icon: Star },
-            { id: 'notifications', label: `Alerts${unreadNotifs ? ` (${unreadNotifs})` : ''}`, icon: Bell },
-            { id: 'profile', label: 'Profile', icon: UserIcon },
+            { id: 'home' as const, label: 'Home & Availability', icon: Home },
+            { id: 'ride' as const, label: activeRide ? 'Current Ride (Active)' : 'Current Ride', icon: Navigation },
+            { id: 'history' as const, label: 'History & Earnings', icon: History },
+            { id: 'vehicle' as const, label: 'Vehicle', icon: Car },
+            { id: 'documents' as const, label: 'Documents', icon: FileText },
+            { id: 'ratings' as const, label: 'Ratings', icon: Star },
+            { id: 'notifications' as const, label: `Alerts${unreadNotifs ? ` (${unreadNotifs})` : ''}`, icon: Bell },
+            { id: 'profile' as const, label: 'Profile', icon: UserIcon },
           ].map((item) => {
             const Icon = item.icon;
+            const selected = tab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id as DriverTab)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer ${
-                  tab === item.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                aria-current={selected ? 'page' : undefined}
+                onClick={() => setTab(item.id)}
+                className={`flex min-h-11 w-full min-w-0 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-center text-xs font-semibold leading-snug cursor-pointer ${
+                  selected ? 'bg-white text-slate-900 shadow-sm' : 'bg-white/60 text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
-                {item.label}
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 whitespace-normal break-words">{item.label}</span>
               </button>
             );
           })}
-        </div>
+        </nav>
 
-        <div className="flex items-center justify-between w-full lg:w-auto gap-3 text-xs">
+        <div className="flex w-full items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-slate-900">{user.full_name}</span>
             <span className="text-slate-400">·</span>
