@@ -5,6 +5,7 @@ import multer from 'multer';
 import { requireAuth, requireRole, type AuthedRequest } from '../auth.ts';
 import { createNotification, db, getSettingsMap, hashPassword, logActivity, uploadsDir } from '../db.ts';
 import { sendAnnouncementEmails } from '../mail.ts';
+import { isClock } from '../../src/lib/serviceHours.ts';
 import { normalizeMobile } from '../sms.ts';
 import { broadcastToAdmins, clearDispatchTimer, sendToUser } from '../realtime.ts';
 
@@ -788,7 +789,18 @@ router.put('/settings', uploadLogo.single('app_logo_file'), (req: AuthedRequest,
     'notifications_enabled',
     'sound_alerts_enabled',
     'otp_mode',
+    'service_open_time',
+    'service_close_time',
   ];
+
+  if (req.body.service_open_time !== undefined && !isClock(String(req.body.service_open_time))) {
+    res.status(400).json({ error: 'Choose a start time like 17:00.' });
+    return;
+  }
+  if (req.body.service_close_time !== undefined && !isClock(String(req.body.service_close_time))) {
+    res.status(400).json({ error: 'Choose an end time like 06:00.' });
+    return;
+  }
 
   db.transaction(() => {
     for (const k of allowedKeys) {

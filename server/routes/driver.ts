@@ -5,6 +5,7 @@ import multer from 'multer';
 import { rateLimit, requireAuth, requireRole, type AuthedRequest } from '../auth.ts';
 import { createNotification, db, getSettingsMap, logActivity, uploadsDir } from '../db.ts';
 import { calculateFare, haversineDistanceKm, isValidLatLng } from '../geo.ts';
+import { serviceWindow } from '../../src/lib/serviceHours.ts';
 import { notifyTripByEmail } from '../mail.ts';
 import {
   broadcastToAdmins,
@@ -156,6 +157,13 @@ router.post('/availability', (req: AuthedRequest, res) => {
     .get(driverId) as { id: number; approval_status: string } | undefined;
 
   if (online) {
+    const hours = serviceWindow(getSettingsMap().service_open_time, getSettingsMap().service_close_time);
+    if (!hours.open) {
+      res.status(403).json({
+        error: `Layton's Taxi night rides start from ${hours.openLabel}. You can go online then.`,
+      });
+      return;
+    }
     if (driver.approval_status !== 'approved') {
       res.status(403).json({
         error: `Your driver account is '${driver.approval_status}'. Administrator approval is required before going online.`,

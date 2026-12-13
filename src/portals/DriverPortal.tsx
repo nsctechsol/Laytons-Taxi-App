@@ -35,6 +35,8 @@ import {
   usePortalWebSocket,
 } from '../lib/api.ts';
 import { rideStatusLabel } from '../lib/rideStatus.ts';
+import { useServiceWindow } from '../lib/useServiceWindow.ts';
+import { NightClosed } from '../app/NightClosed.tsx';
 import { readDeviceLocation, watchDeviceLocation } from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
@@ -104,6 +106,7 @@ interface DriverDashboardData {
 
 export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config, onLogout, onChangeServer }) => {
   const [tab, setTab] = useState<DriverTab>('home');
+  const hours = useServiceWindow(config.service_open_time, config.service_close_time);
   const [dash, setDash] = useState<DriverDashboardData | null>(null);
   const [incoming, setIncoming] = useState<IncomingRequest[]>([]);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -784,7 +787,11 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
       )}
 
       <div className="max-w-6xl mx-auto px-4 lg:px-6 mt-5">
-        {tab === 'home' && dash && (
+        {tab === 'home' && !hours.open && !activeRide && (
+          <NightClosed openLabel={hours.openLabel} closeLabel={hours.closeLabel} nowLabel={hours.nowLabel} />
+        )}
+
+        {tab === 'home' && dash && (hours.open || activeRide) && (
           <div className="space-y-6">
             {/* Large Availability Card + Today KPIs */}
             <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6">
@@ -900,7 +907,11 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
           </div>
         )}
 
-        {tab === 'ride' && (
+        {tab === 'ride' && !hours.open && !activeRide && (
+          <NightClosed openLabel={hours.openLabel} closeLabel={hours.closeLabel} nowLabel={hours.nowLabel} />
+        )}
+
+        {tab === 'ride' && (hours.open || activeRide) && (
           <div className="space-y-4">
             {!activeRide ? (
               <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-2">

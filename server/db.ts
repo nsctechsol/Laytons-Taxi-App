@@ -390,6 +390,8 @@ export function initDatabase(): void {
     notifications_enabled: '1',
     sound_alerts_enabled: '1',
     otp_mode: 'sandbox',
+    service_open_time: '17:00',
+    service_close_time: '06:00',
   };
   const insertSetting = db.prepare('INSERT OR IGNORE INTO admin_settings (setting_key, setting_value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaultSettings)) {

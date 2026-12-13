@@ -29,6 +29,8 @@ import {
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
 import { apiFetch, clearPortalSession, formatMoney, usePortalWebSocket } from '../lib/api.ts';
 import { rideStatusLabel } from '../lib/rideStatus.ts';
+import { useServiceWindow } from '../lib/useServiceWindow.ts';
+import { NightClosed } from '../app/NightClosed.tsx';
 import { readDeviceLocation, type DeviceLocationError } from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
@@ -52,6 +54,7 @@ type CustomerTab = 'book' | 'history' | 'notifications' | 'profile';
 
 export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, config, onLogout }) => {
   const [tab, setTab] = useState<CustomerTab>('book');
+  const hours = useServiceWindow(config.service_open_time, config.service_close_time);
   const [pickup, setPickup] = useState<LatLng | null>(null);
   const [pickupAddress, setPickupAddress] = useState('');
   const [destination, setDestination] = useState<LatLng | null>(null);
@@ -563,7 +566,11 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
         </div>
       </div>
 
-      {tab === 'book' && (
+      {tab === 'book' && !hours.open && !activeRide && (
+        <NightClosed openLabel={hours.openLabel} closeLabel={hours.closeLabel} nowLabel={hours.nowLabel} />
+      )}
+
+      {tab === 'book' && (hours.open || activeRide) && (
         <div className="flex min-h-0 flex-1 flex-col lg:grid lg:h-[calc(100dvh-var(--app-header)-3rem)] lg:grid-cols-[410px_1fr] lg:overflow-hidden">
           {/* Left Booking / Active Ride Panel */}
           <aside className="relative z-20 order-2 space-y-4 overflow-y-auto border-r border-slate-200 bg-white p-4 lg:order-1 lg:h-full lg:p-5">

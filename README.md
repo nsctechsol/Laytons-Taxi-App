@@ -17,6 +17,11 @@ requests at all. Plus a real Android app built with Capacitor.
 | Admin console | `/admin` | Fleet & driver approvals, bookings, reports, app settings (incl. **Map & Location**) |
 | Android app | `android/` | Logo splash → the same Driver flow, packaged as an APK |
 
+Night rides follow Nova Scotia time. They run from 5:00 PM until 6:00 AM unless
+the office changes both times under **Admin → Settings → Night ride hours**.
+Outside that window the site shows “Layton's Taxi Night Rides. Starts from …”
+and new bookings stay closed. A ride that is already underway can still be finished.
+
 | City overview (z12) | Neighbourhoods (z13) |
 | --- | --- |
 | ![ATLAS map at z12](docs/images/map-doha-z12.png) | ![ATLAS map at z13](docs/images/map-doha-z13.png) |

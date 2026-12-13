@@ -42,6 +42,8 @@ const DEFAULT_CONFIG: PlatformConfig = {
   map_city: 'Truro',
   map_country: 'Canada',
   map_country_iso2: 'CA',
+  service_open_time: '17:00',
+  service_close_time: '06:00',
 };
 
 const APP_ROLE_KEY = 'aidh_app_role';
@@ -114,6 +116,12 @@ export default function App() {
   useEffect(() => {
     // Nothing to load until the packaged app knows which server to talk to.
     if (!needsServer) void loadConfig();
+  }, [loadConfig, needsServer]);
+
+  useEffect(() => {
+    if (needsServer) return;
+    const timer = window.setInterval(() => void loadConfig(), 60_000);
+    return () => window.clearInterval(timer);
   }, [loadConfig, needsServer]);
 
   // Whatever screen the app opens on (chooser, customer, driver), drop the

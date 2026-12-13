@@ -27,6 +27,9 @@ export interface PlatformConfig {
   map_city: string;
   map_country: string;
   map_country_iso2?: string;
+  /** Nova Scotia night-ride window, 24-hour "HH:MM". */
+  service_open_time?: string;
+  service_close_time?: string;
 }
 
 export interface AuthUser {

@@ -4,6 +4,8 @@ import { AuthPanel } from '../components/AuthPanel.tsx';
 import { AidhBrandMark } from '../components/VehicleIcons.tsx';
 import { DriverPortal } from '../portals/DriverPortal.tsx';
 import { isNativeApp } from '../lib/router.ts';
+import { useServiceWindow } from '../lib/useServiceWindow.ts';
+import { NightClosed } from './NightClosed.tsx';
 import type { AuthUser, PlatformConfig } from '../types.ts';
 interface DriverAppProps {
   config: PlatformConfig;
@@ -27,6 +29,7 @@ export const DriverApp: React.FC<DriverAppProps> = ({
   onChangeServer,
 }) => {
   const [clock, setClock] = useState(() => new Date());
+  const hours = useServiceWindow(config.service_open_time, config.service_close_time);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(new Date()), 30_000);
@@ -43,7 +46,12 @@ export const DriverApp: React.FC<DriverAppProps> = ({
         {!isNative && (
           <div className="hidden items-center justify-between bg-slate-950 px-4 py-1.5 text-[10px] font-semibold text-slate-300 lg:flex">
             <span className="font-mono-num">
-              {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {clock.toLocaleTimeString('en-CA', {
+                timeZone: 'America/Halifax',
+                hour: 'numeric',
+                minute: '2-digit',
+              })}{' '}
+              NS
             </span>
             <span className="flex items-center gap-2 text-slate-400">
               <span className="inline-flex items-center gap-1">
@@ -94,10 +102,20 @@ export const DriverApp: React.FC<DriverAppProps> = ({
                 </span>
               </div>
               <p className="relative mt-3 text-[11px] leading-relaxed text-slate-400">
-                Sign in to go online, take rides, and share your location with the office
-                in {config.map_city || config.city || 'Truro'}.
+                {hours.open
+                  ? `Sign in to go online, take rides, and share your location with the office in ${config.map_city || config.city || 'Truro'}.`
+                  : `Night rides start from ${hours.openLabel}. Sign in only if you already have a ride.`}
               </p>
             </div>
+
+            {!hours.open && (
+              <NightClosed
+                tone="light"
+                openLabel={hours.openLabel}
+                closeLabel={hours.closeLabel}
+                nowLabel={hours.nowLabel}
+              />
+            )}
 
             <AuthPanel portal="driver" onAuthenticated={onAuthenticated} />
 

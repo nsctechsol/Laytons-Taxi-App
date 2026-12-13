@@ -40,6 +40,7 @@ import {
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
 import { apiFetch, apiUrl, clearPortalSession, formatMoney, getPortalSession, usePortalWebSocket } from '../lib/api.ts';
 import { rideStatusLabel } from '../lib/rideStatus.ts';
+import { useServiceWindow } from '../lib/useServiceWindow.ts';
 import type { AuthUser, PlatformConfig, Ride, VehicleCategory } from '../types.ts';
 
 interface AdminPortalProps {
@@ -374,6 +375,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   // Settings
   const [settingsForm, setSettingsForm] = useState<Record<string, string>>({});
+  const nightHours = useServiceWindow(settingsForm.service_open_time, settingsForm.service_close_time);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -852,7 +854,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setSavingSettings(true);
     try {
       const fd = new FormData();
-      Object.entries(settingsForm).forEach(([k, v]) => fd.append(k, v));
+      const settingsToSave = {
+        ...settingsForm,
+        service_open_time: settingsForm.service_open_time || '17:00',
+        service_close_time: settingsForm.service_close_time || '06:00',
+      };
+      Object.entries(settingsToSave).forEach(([k, v]) => fd.append(k, v));
       if (logoFile) fd.append('app_logo_file', logoFile);
       const res = await apiFetch<{ settings: Record<string, string> }>('admin', '/api/admin/settings', {
         method: 'PUT',
@@ -2164,6 +2171,36 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         {/* 9. PLATFORM SETTINGS */}
         {section === 'settings' && (
           <form onSubmit={(e) => void handleSaveSettings(e)} className="rounded-xl border border-slate-200 bg-white p-6 space-y-6">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <h2 className="text-sm font-bold text-slate-950">Night ride hours</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Nova Scotia time is {nightHours.nowLabel}. Rides are {nightHours.open ? 'open' : 'closed'} right now.
+                Outside these hours the app shows “Layton's Taxi Night Rides. Starts from {nightHours.openLabel}.”
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Rides start</label>
+                  <input
+                    type="time"
+                    value={settingsForm.service_open_time || '17:00'}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, service_open_time: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Rides end</label>
+                  <input
+                    type="time"
+                    value={settingsForm.service_close_time || '06:00'}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, service_close_time: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500">
+                Default is 5:00 PM until 6:00 AM. A window that passes midnight stays open overnight. Set the same start and end to keep rides open all day. Save settings for the app to pick this up.
+              </p>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Application Name</label>

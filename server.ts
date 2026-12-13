@@ -18,6 +18,7 @@ import adminRoutes from './server/routes/admin.ts';
 import mapRoutes from './server/routes/map.ts';
 import { mapReverse, mapRoute, mapSearch, resolveMapCenter, searchContext } from './server/map/index.ts';
 import { firebaseWebConfig } from './server/firebasePhone.ts';
+import { serviceWindow } from './src/lib/serviceHours.ts';
 
 initDatabase();
 
@@ -129,6 +130,7 @@ app.get('/api/public/firebase', (_req, res) => {
 app.get('/api/public/config', (_req, res) => {
   const settings = getSettingsMap();
   const center = resolveMapCenter(settings);
+  const hours = serviceWindow(settings.service_open_time, settings.service_close_time);
   res.json({
     app_name: settings.app_name || 'Laytons Taxi',
     app_logo: settings.app_logo || '',
@@ -154,6 +156,8 @@ app.get('/api/public/config', (_req, res) => {
     map_city: center.city,
     map_country: center.country,
     map_country_iso2: center.country_iso2,
+    service_open_time: hours.opensAt,
+    service_close_time: hours.closesAt,
   });
 });
 

@@ -8,6 +8,7 @@ import {
   haversineDistanceKm,
   isValidLatLng,
 } from '../geo.ts';
+import { serviceWindow } from '../../src/lib/serviceHours.ts';
 import { notifyTripByEmail } from '../mail.ts';
 import {
   broadcastToAdmins,
@@ -116,6 +117,14 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
   const customerId = req.user!.customer_id;
   if (!customerId) {
     res.status(400).json({ error: 'Customer profile not found.' });
+    return;
+  }
+
+  const hours = serviceWindow(getSettingsMap().service_open_time, getSettingsMap().service_close_time);
+  if (!hours.open) {
+    res.status(403).json({
+      error: `Layton's Taxi night rides start from ${hours.openLabel}. Booking is closed until then.`,
+    });
     return;
   }
 
