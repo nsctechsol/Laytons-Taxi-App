@@ -417,6 +417,7 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onDoubleClick={(event) => {
+          onMoveRef.current?.();
           const rect = event.currentTarget.getBoundingClientRect();
           zoomAround(zoom + 1, { x: event.clientX - rect.left, y: event.clientY - rect.top });
         }}
@@ -452,7 +453,10 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
         >
           <button
             type="button"
-            onClick={() => zoomAround(zoom + 1, { x: size.width / 2, y: size.height / 2 })}
+            onClick={() => {
+              onMoveRef.current?.();
+              zoomAround(zoom + 1, { x: size.width / 2, y: size.height / 2 });
+            }}
             className="flex h-11 w-11 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
             aria-label="Zoom in"
             title="Zoom in"
@@ -461,7 +465,10 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => zoomAround(zoom - 1, { x: size.width / 2, y: size.height / 2 })}
+            onClick={() => {
+              onMoveRef.current?.();
+              zoomAround(zoom - 1, { x: size.width / 2, y: size.height / 2 });
+            }}
             className="flex h-11 w-11 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
             aria-label="Zoom out"
             title="Zoom out"
@@ -949,24 +956,33 @@ export const RouteLayer: React.FC<RouteLayerProps> = ({
   );
 };
 
-export const SelfLocationMarker: React.FC<{ position: LatLng; accuracyM?: number | null }> = ({
+export const SelfLocationMarker: React.FC<{ position: LatLng; accuracyMeters?: number | null }> = ({
   position,
-  accuracyM,
+  accuracyMeters,
 }) => {
   const ctx = useContext(AtlasMapContext);
   if (!ctx) return null;
   const { x, y } = ctx.latLngToContainerPx(position);
-  const metersPerPixel =
-    (156543.03392 * Math.cos((position.lat * Math.PI) / 180)) / 2 ** ctx.zoom;
-  const radius =
-    accuracyM && accuracyM > 0 ? Math.min(140, Math.max(0, accuracyM / metersPerPixel)) : 0;
+  const metersPerPixel = (156543.03392 * Math.cos((position.lat * Math.PI) / 180)) / 2 ** ctx.zoom;
+  const raw =
+    accuracyMeters != null && Number.isFinite(accuracyMeters) && accuracyMeters > 0 && metersPerPixel > 0
+      ? accuracyMeters / metersPerPixel
+      : 0;
+  // A multi-kilometre reading would paint the whole map. Keep a large ring so
+  // the fix still looks coarse, without covering every street.
+  const cap = Math.max(36, Math.min(ctx.width, ctx.height) * 0.42);
+  const radius = Math.min(raw, cap);
   return (
     <div
+      data-you-are-here="true"
+      data-lat={position.lat}
+      data-lng={position.lng}
       title="You are here"
-      className="pointer-events-none absolute z-20"
+      aria-label="You are here"
+      className="pointer-events-none absolute z-[15]"
       style={{ left: `${x}px`, top: `${y}px` }}
     >
-      {radius > 6 && (
+      {radius > 4 && (
         <div
           className="absolute rounded-full border border-sky-600/40 bg-sky-500/20"
           style={{

@@ -32,7 +32,13 @@ import { apiFetch, clearPortalSession, formatMoney, usePortalWebSocket } from '.
 import { rideStatusLabel } from '../lib/rideStatus.ts';
 import { formatPickupAt } from '../lib/serviceHours.ts';
 import { useServiceWindow } from '../lib/useServiceWindow.ts';
-import { readDeviceLocation, watchDeviceLocation, type DeviceFix, type DeviceLocationError } from '../lib/deviceLocation.ts';
+import {
+  distanceMeters,
+  retainLiveFix,
+  watchDeviceLocation,
+  type DeviceFix,
+  type DeviceLocationError,
+} from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
   AuthUser,
@@ -52,6 +58,20 @@ interface CustomerPortalProps {
 
 type CustomerTab = 'book' | 'history' | 'notifications' | 'profile';
 
+const PRECISE_M = 80;
+const GEOCODE_MOVE_M = 20;
+
+function gpsErrorMessage(err: DeviceLocationError): string {
+  return (
+    insecureLocationHint() ||
+    (err.code === 0
+      ? 'Geolocation is not supported by your browser. Type your pickup address.'
+      : err.code === 1
+        ? 'GPS permission denied. Allow location access, or type your pickup address.'
+        : 'Unable to read your GPS point. Type your pickup address.')
+  );
+}
+
 export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, config, onLogout }) => {
   const [tab, setTab] = useState<CustomerTab>('book');
   const hours = useServiceWindow(config.service_open_time, config.service_close_time);
@@ -62,13 +82,14 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
   const [destinationAddress, setDestinationAddress] = useState('');
   const [mapClickTarget, setMapClickTarget] = useState<'pickup' | 'destination'>('destination');
   const [gpsError, setGpsError] = useState<string | null>(null);
-  const [gpsLoading, setGpsLoading] = useState(true);
-  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
-  const [selfLoc, setSelfLoc] = useState<LatLng | null>(null);
+  const [selfFix, setSelfFix] = useState<DeviceFix | null>(null);
   const [followGps, setFollowGps] = useState(true);
+  const [ridesReady, setRidesReady] = useState(false);
+  const [chosenView, setChosenView] = useState<LatLng | null>(null);
   const pickupEditedRef = useRef(false);
-  const bestAccuracyRef = useRef(Number.POSITIVE_INFINITY);
-  const gpsRequestRef = useRef(0);
+  const selfFixRef = useRef<DeviceFix | null>(null);
+  const lastGeocodedRef = useRef<LatLng | null>(null);
+  const geocodeSeqRef = useRef(0);
 
   const [routeDistanceKm, setRouteDistanceKm] = useState(0);
   const [routeDurationMin, setRouteDurationMin] = useState(0);
@@ -106,6 +127,12 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
   const sym = config.currency_symbol || '$';
   const mapHome = { lat: config.map_center_lat, lng: config.map_center_lng };
   const mapHomeZoom = config.map_default_zoom || 13;
+  const selfLocked =
+    selfFix != null &&
+    selfFix.accuracy != null &&
+    Number.isFinite(selfFix.accuracy) &&
+    selfFix.accuracy <= PRECISE_M;
+  const selfPoint = selfLocked ? { lat: selfFix.latitude, lng: selfFix.longitude } : null;
 
   const reverseLookup = useCallback(async (lat: number, lng: number) => {
     return apiFetch<{
@@ -131,67 +158,34 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
     [reverseLookup]
   );
 
-  const applyGpsFix = useCallback(
-    async (fix: DeviceFix, force: boolean) => {
-      const accuracy = fix.accuracy == null || !Number.isFinite(fix.accuracy) ? 999 : fix.accuracy;
-      if (!force && accuracy > bestAccuracyRef.current + 8) return;
-      bestAccuracyRef.current = Math.min(bestAccuracyRef.current, accuracy);
-      const coords = { lat: fix.latitude, lng: fix.longitude };
-      setSelfLoc(coords);
-      setGpsAccuracy(Math.round(accuracy));
-      setGpsError(null);
-      if (pickupEditedRef.current && !force) {
-        setGpsLoading(false);
-        return;
-      }
-      const requestId = ++gpsRequestRef.current;
-      try {
-        const hit = await reverseLookup(coords.lat, coords.lng);
-        if (requestId !== gpsRequestRef.current) return;
-        if (hit.source === 'atlas') {
-          setPickup(coords);
-          setPickupAddress('');
-          setGpsError('Could not match a street for this GPS point. Type your address.');
-          return;
-        }
-        setPickupAddress(hit.formatted_address);
-        const snap =
-          Boolean(hit.house_number) &&
-          hit.distance_m != null &&
-          hit.distance_m <= 25 &&
-          hit.lat != null &&
-          hit.lng != null;
-        setPickup(snap ? { lat: hit.lat as number, lng: hit.lng as number } : coords);
-      } catch {
-        setPickup(coords);
-        setGpsError('Could not look up the street for your GPS point. Type your address.');
-      } finally {
-        setGpsLoading(false);
-      }
+  const rememberPrecisePickup = useCallback(
+    (fix: DeviceFix, forceGeocode: boolean) => {
+      if (pickupEditedRef.current || activeRide) return;
+      const accuracy = fix.accuracy;
+      if (accuracy == null || !Number.isFinite(accuracy) || accuracy > PRECISE_M) return;
+      const point = { lat: fix.latitude, lng: fix.longitude };
+      setPickup((prev) => {
+        if (prev && Math.abs(prev.lat - point.lat) < 1e-6 && Math.abs(prev.lng - point.lng) < 1e-6) return prev;
+        return point;
+      });
+      const previous = lastGeocodedRef.current;
+      if (!forceGeocode && previous && distanceMeters(previous, point) <= GEOCODE_MOVE_M) return;
+      lastGeocodedRef.current = point;
+      const seq = ++geocodeSeqRef.current;
+      void reverseGeocode(point.lat, point.lng).then((addr) => {
+        if (seq !== geocodeSeqRef.current || pickupEditedRef.current) return;
+        setPickupAddress(addr);
+      });
     },
-    [reverseLookup]
+    [activeRide, reverseGeocode]
   );
 
-  const detectCurrentLocation = useCallback(() => {
-    pickupEditedRef.current = false;
-    bestAccuracyRef.current = Number.POSITIVE_INFINITY;
+  const handleMyGps = useCallback(() => {
     setFollowGps(true);
-    setGpsLoading(true);
-    setGpsError(null);
-    void readDeviceLocation({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 })
-      .then((fix) => applyGpsFix(fix, true))
-      .catch((err: DeviceLocationError) => {
-        setGpsLoading(false);
-        setGpsError(
-          insecureLocationHint() ||
-            (err.code === 0
-              ? 'Geolocation is not supported by your browser. Type your pickup address.'
-              : err.code === 1
-                ? 'GPS permission denied. Allow location access, or type your pickup address.'
-                : 'Unable to read your GPS point. Type your pickup address.')
-        );
-      });
-  }, [applyGpsFix]);
+    setChosenView(null);
+    const fix = selfFixRef.current;
+    if (fix) rememberPrecisePickup(fix, true);
+  }, [rememberPrecisePickup]);
 
   const loadRides = useCallback(async () => {
     try {
@@ -223,6 +217,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
       }
     } catch {
       // ignore load failure
+    } finally {
+      setRidesReady(true);
     }
   }, []);
 
@@ -273,27 +269,17 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
   useEffect(() => {
     let stopped = false;
     let stopWatch: (() => void) | null = null;
-    const started = Date.now();
     void watchDeviceLocation(
       (fix) => {
-        const accuracy = fix.accuracy == null || !Number.isFinite(fix.accuracy) ? 999 : fix.accuracy;
-        const stillCoarse = accuracy > 45 && Date.now() - started < 8000;
-        if (stillCoarse && bestAccuracyRef.current > 45) {
-          setSelfLoc({ lat: fix.latitude, lng: fix.longitude });
-          setGpsAccuracy(Math.round(accuracy));
-          setGpsLoading(true);
-          return;
-        }
-        void applyGpsFix(fix, false);
+        const kept = retainLiveFix(selfFixRef.current, fix);
+        selfFixRef.current = kept;
+        setSelfFix(kept);
+        if (kept && kept.accuracy != null && kept.accuracy <= PRECISE_M) setGpsError(null);
       },
       (err) => {
-        setGpsLoading(false);
-        setGpsError(
-          insecureLocationHint() ||
-            (err.code === 1
-              ? 'GPS permission denied. Allow location access, or type your pickup address.'
-              : 'Unable to read your GPS point. Type your pickup address.')
-        );
+        const kept = selfFixRef.current;
+        if (kept && kept.accuracy != null && kept.accuracy <= PRECISE_M) return;
+        setGpsError(gpsErrorMessage(err));
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
     ).then((stop) => {
@@ -304,7 +290,12 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
       stopped = true;
       stopWatch?.();
     };
-  }, [applyGpsFix]);
+  }, []);
+
+  useEffect(() => {
+    if (!ridesReady || !selfFix || activeRide) return;
+    rememberPrecisePickup(selfFix, false);
+  }, [ridesReady, selfFix, activeRide, rememberPrecisePickup]);
 
   // Recompute fares when route or pickup/destination changes
   useEffect(() => {
@@ -403,6 +394,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
     if (activeRide && !['Trip Completed', 'Cancelled', 'No Driver Available'].includes(activeRide.status)) {
       return;
     }
+    setFollowGps(false);
+    setChosenView(ll);
     if (mapClickTarget === 'pickup') {
       pickupEditedRef.current = true;
       setPickup(ll);
@@ -417,6 +410,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
     if (!e.latLng) return;
     const ll = { lat: e.latLng.lat(), lng: e.latLng.lng() };
     pickupEditedRef.current = true;
+    setFollowGps(false);
+    setChosenView(ll);
     setPickup(ll);
     const addr = await reverseGeocode(ll.lat, ll.lng);
     setPickupAddress(addr);
@@ -656,6 +651,9 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                         setActiveRide(null);
                         setLiveDriverLoc(null);
                         setBookingError(null);
+                        pickupEditedRef.current = false;
+                        lastGeocodedRef.current = null;
+                        setFollowGps(true);
                       }}
                       className="px-3 py-1.5 rounded-lg bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
                     >
@@ -911,12 +909,11 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                   <h2 className="text-lg font-bold text-slate-900">Book a Ride</h2>
                   <button
                     type="button"
-                    onClick={detectCurrentLocation}
-                    disabled={gpsLoading}
+                    onClick={handleMyGps}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:text-amber-800 cursor-pointer"
                   >
                     <Navigation className="w-3.5 h-3.5" />
-                    {gpsLoading ? 'Locating...' : 'My GPS'}
+                    My GPS
                   </button>
                 </div>
 
@@ -953,21 +950,19 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                     }}
                     onPlaceSelected={(p) => {
                       pickupEditedRef.current = true;
+                      setFollowGps(false);
+                      setChosenView({ lat: p.lat, lng: p.lng });
                       setPickup({ lat: p.lat, lng: p.lng });
                       setPickupAddress(p.address);
                     }}
                     placeholder="Type a pickup street or place"
-                    biasCenter={selfLoc || pickup || mapHome}
+                    biasCenter={selfPoint || pickup || mapHome}
                   />
-                  <p className="text-[11px] leading-relaxed text-slate-500">
-                    {gpsLoading
-                      ? 'Finding your exact address from GPS…'
-                      : pickupAddress.startsWith('Near ')
-                        ? `Your phone is only accurate to about ${gpsAccuracy ?? 'several'} m, so this is the street rather than a door number. Type the house number if this is your street.`
-                        : gpsAccuracy != null
-                          ? `Matched to the nearest door from your GPS, about ${gpsAccuracy} m.`
-                          : 'Type the door number if this is not your house.'}
-                  </p>
+                  {!gpsError && (
+                    <p className={`text-[11px] font-medium ${selfLocked ? 'text-sky-700' : 'text-slate-500'}`}>
+                      {selfLocked ? 'You are here' : 'Finding your exact location…'}
+                    </p>
+                  )}
                 </div>
 
                 {/* Destination input */}
@@ -1001,6 +996,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                     value={destinationAddress}
                     onChange={setDestinationAddress}
                     onPlaceSelected={(p) => {
+                      setFollowGps(false);
+                      setChosenView({ lat: p.lat, lng: p.lng });
                       setDestination({ lat: p.lat, lng: p.lng });
                       setDestinationAddress(p.address);
                     }}
@@ -1085,16 +1082,17 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
           <div className="sticky top-[var(--app-header)] z-10 order-1 h-[clamp(11rem,34dvh,22rem)] shrink-0 bg-slate-200 lg:static lg:order-2 lg:h-full lg:min-h-0">
             <AidhMapProvider>
               <AidhMap
-                defaultCenter={pickup || mapHome}
+                defaultCenter={mapHome}
                 defaultZoom={mapHomeZoom}
                 onClick={handleMapClick}
                 onMove={() => setFollowGps(false)}
                 className="h-full w-full min-h-[220px] lg:min-h-full"
               >
-                {!activeRide && followGps && (
-                  <MapRecenterController center={selfLoc || pickup} zoom={selfLoc ? 17 : undefined} />
+                {!activeRide && followGps && selfPoint && (
+                  <MapRecenterController center={selfPoint} zoom={17} />
                 )}
-                {selfLoc && <SelfLocationMarker position={selfLoc} accuracyM={gpsAccuracy} />}
+                {!activeRide && !followGps && chosenView && <MapRecenterController center={chosenView} />}
+                {selfPoint && <SelfLocationMarker position={selfPoint} accuracyMeters={selfFix?.accuracy} />}
 
                 {/* Pickup Marker */}
                 {(activeRide ? { lat: activeRide.pickup_lat, lng: activeRide.pickup_lng } : pickup) && (
@@ -1157,13 +1155,26 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
             </AidhMapProvider>
 
             {/* Floating Map Hint */}
-            {!activeRide && (
-              <div className="pointer-events-none absolute left-3 top-3 max-w-[70%] rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur-sm">
-                {mapClickTarget === 'pickup'
-                  ? 'Tap the map or drag the green pin to set pickup'
-                  : 'Tap the map or search to set the destination'}
-              </div>
-            )}
+            <div className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-[70%] flex-col gap-1.5">
+              {!gpsError && (
+                <div
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur-sm ${
+                    selfLocked
+                      ? 'border-sky-200 bg-sky-50/95 text-sky-800'
+                      : 'border-slate-200 bg-white/95 text-slate-600'
+                  }`}
+                >
+                  {selfLocked ? 'You are here' : 'Finding your exact location…'}
+                </div>
+              )}
+              {!activeRide && (
+                <div className="rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur-sm">
+                  {mapClickTarget === 'pickup'
+                    ? 'Tap the map or drag the green pin to set pickup'
+                    : 'Tap the map or search to set the destination'}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
