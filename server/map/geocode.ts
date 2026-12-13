@@ -1,6 +1,6 @@
 import { db } from '../db.ts';
 import { isValidLatLng } from '../geo.ts';
-import { atlasSearch, type PlaceResult } from './fabric.ts';
+import { atlasReverse, atlasSearch, type PlaceResult } from './fabric.ts';
 
 const USER_AGENT = 'LaytonsTaxi/1.0 (https://laytonstaxi.ca; info@laytonstaxi.ca)';
 const PHOTON_URL = 'https://photon.komoot.io/api/';
@@ -258,4 +258,160 @@ export async function searchPlaces(
   }
   cacheSet(cacheKey, results);
   return results;
+}
+
+export interface ReverseAddress {
+  formatted_address: string;
+  street: string;
+  house_number: string;
+  city: string;
+  country: string;
+  /** Coordinate the address belongs to. May differ from the GPS reading. */
+  lat: number;
+  lng: number;
+  /** Metres from the GPS reading to that address point. */
+  distance_m: number;
+  source: 'photon' | 'nominatim' | 'atlas';
+}
+
+const reverseCache = new Map<string, { at: number; hit: ReverseAddress }>();
+
+function formatHouseAddress(house: string, street: string, city: string, distanceM: number): string {
+  const cityName = city || 'Truro';
+  const closeEnoughForNumber = distanceM <= 25;
+  if (house && street && closeEnoughForNumber) return `${house} ${street}, ${cityName}, Nova Scotia`;
+  if (street) {
+    return distanceM <= 25 ? `${street}, ${cityName}, Nova Scotia` : `Near ${street}, ${cityName}, Nova Scotia`;
+  }
+  return '';
+}
+
+function asReverse(
+  source: ReverseAddress['source'],
+  queryLat: number,
+  queryLng: number,
+  hitLat: number,
+  hitLng: number,
+  house: string,
+  street: string,
+  city: string
+): ReverseAddress | null {
+  if (!isValidLatLng(hitLat, hitLng)) return null;
+  const distanceM = Math.round(distanceKm(queryLat, queryLng, hitLat, hitLng) * 1000);
+  if (distanceM > 150) return null;
+  const formatted = formatHouseAddress(house, street, city, distanceM);
+  if (!formatted) return null;
+  return {
+    formatted_address: formatted,
+    street,
+    house_number: distanceM <= 25 ? house : '',
+    city: city || 'Truro',
+    country: 'Canada',
+    lat: Number(hitLat.toFixed(6)),
+    lng: Number(hitLng.toFixed(6)),
+    distance_m: distanceM,
+    source,
+  };
+}
+
+async function photonReverse(lat: number, lng: number): Promise<ReverseAddress | null> {
+  const data = (await fetchJson(
+    `${PHOTON_URL.replace('/api/', '/reverse')}?lat=${lat}&lon=${lng}&lang=en`
+  )) as { features?: Array<{ geometry?: { coordinates?: number[] }; properties?: Record<string, unknown> }> };
+  const feature = data.features?.[0];
+  const coords = feature?.geometry?.coordinates;
+  const props = feature?.properties || {};
+  if (!coords || coords.length < 2) return null;
+  const country = String(props.countrycode || props.country || '');
+  const state = String(props.state || '');
+  if (country && !/^(ca|canada)$/i.test(country)) return null;
+  if (state && !/nova scotia/i.test(state)) return null;
+  return asReverse(
+    'photon',
+    lat,
+    lng,
+    Number(coords[1]),
+    Number(coords[0]),
+    String(props.housenumber || '').trim(),
+    String(props.street || props.name || '').trim(),
+    String(props.city || props.district || 'Truro').trim()
+  );
+}
+
+async function nominatimReverse(lat: number, lng: number): Promise<ReverseAddress | null> {
+  const params = new URLSearchParams({
+    format: 'jsonv2',
+    addressdetails: '1',
+    zoom: '18',
+    lat: String(lat),
+    lon: String(lng),
+  });
+  const data = (await fetchJson(`${NOMINATIM_URL.replace('/search', '/reverse')}?${params.toString()}`)) as {
+    lat?: string;
+    lon?: string;
+    address?: Record<string, string>;
+  };
+  const address = data.address || {};
+  const country = String(address.country_code || address.country || '');
+  const state = String(address.state || '');
+  if (country && !/^(ca|canada)$/i.test(country)) return null;
+  if (state && !/nova scotia/i.test(state)) return null;
+  return asReverse(
+    'nominatim',
+    lat,
+    lng,
+    Number(data.lat),
+    Number(data.lon),
+    String(address.house_number || '').trim(),
+    String(address.road || address.pedestrian || address.footway || '').trim(),
+    String(address.town || address.city || address.village || 'Truro').trim()
+  );
+}
+
+/**
+ * Real street address for a GPS reading.
+ * House numbers are only used when the reading is within 25 m of that door,
+ * so a rough indoor fix does not get labelled as the neighbour.
+ */
+export async function reverseAddress(lat: number, lng: number): Promise<ReverseAddress> {
+  const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const cached = reverseCache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.hit;
+
+  let hit: ReverseAddress | null = null;
+  try {
+    hit = await photonReverse(lat, lng);
+  } catch {
+    hit = null;
+  }
+  if (!hit || !hit.house_number) {
+    try {
+      const alt = await nominatimReverse(lat, lng);
+      if (alt && (!hit || alt.distance_m < hit.distance_m || (alt.house_number && !hit.house_number))) hit = alt;
+    } catch {
+      // keep the photon result
+    }
+  }
+
+  if (!hit) {
+    const atlas = atlasReverse(lat, lng);
+    hit = {
+      formatted_address: atlas.address,
+      street: atlas.street || '',
+      house_number: '',
+      city: atlas.city || '',
+      country: atlas.country || '',
+      lat,
+      lng,
+      distance_m: 0,
+      source: 'atlas',
+    };
+  }
+
+  if (reverseCache.size > 400) {
+    const first = reverseCache.keys().next().value;
+    if (first) reverseCache.delete(first);
+  }
+  reverseCache.set(key, { at: Date.now(), hit });
+  return hit;
 }

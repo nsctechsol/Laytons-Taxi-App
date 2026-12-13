@@ -7,12 +7,11 @@ import {
   mapAttribution,
   mapCities,
   mapCountries,
-  mapReverse,
   mapRoute,
   resolveMapCenter,
   searchContext,
 } from '../map/index.ts';
-import { searchPlaces } from '../map/geocode.ts';
+import { reverseAddress, searchPlaces } from '../map/geocode.ts';
 import { getCities, getCountryMeta } from '../map/store.ts';
 
 const router = express.Router();
@@ -85,24 +84,29 @@ router.get('/search', (req, res, next) => {
 });
 
 /** Own reverse geocoder: nearest generated street + real city/country names. */
-router.get('/reverse', (req, res) => {
+router.get('/reverse', (req, res, next) => {
   const lat = Number(req.query.lat);
   const lng = Number(req.query.lng);
   if (!isValidLatLng(lat, lng)) {
     res.status(400).json({ error: 'Valid lat and lng required.' });
     return;
   }
-  const result = mapReverse(lat, lng);
-  res.json({
-    formatted_address: result.address,
-    address: result.address,
-    street: result.street || '',
-    city: result.city || '',
-    country: result.country || '',
-    lat,
-    lng,
-    source: 'atlas',
-  });
+  void reverseAddress(lat, lng)
+    .then((result) => {
+      res.json({
+        formatted_address: result.formatted_address,
+        address: result.formatted_address,
+        street: result.street,
+        house_number: result.house_number,
+        city: result.city,
+        country: result.country,
+        lat: result.lat,
+        lng: result.lng,
+        distance_m: result.distance_m,
+        source: result.source,
+      });
+    })
+    .catch(next);
 });
 
 /** Own grid router. */

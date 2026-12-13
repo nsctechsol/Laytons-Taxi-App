@@ -16,7 +16,8 @@ import customerRoutes from './server/routes/customer.ts';
 import driverRoutes from './server/routes/driver.ts';
 import adminRoutes from './server/routes/admin.ts';
 import mapRoutes from './server/routes/map.ts';
-import { mapReverse, mapRoute, resolveMapCenter, searchContext } from './server/map/index.ts';
+import { mapRoute, resolveMapCenter, searchContext } from './server/map/index.ts';
+import { reverseAddress } from './server/map/geocode.ts';
 import { searchPlaces } from './server/map/geocode.ts';
 import { firebaseWebConfig } from './server/firebasePhone.ts';
 import { serviceWindow } from './src/lib/serviceHours.ts';
@@ -173,14 +174,24 @@ app.get('/api/geocode/reverse', (req, res) => {
     res.status(400).json({ error: 'Valid lat and lng required.' });
     return;
   }
-  const result = mapReverse(lat, lng);
-  res.json({
-    formatted_address: result.address,
-    street: result.street || '',
-    city: result.city || '',
-    country: result.country || '',
-    source: 'atlas',
-  });
+  void reverseAddress(lat, lng)
+    .then((result) => {
+      res.json({
+        formatted_address: result.formatted_address,
+        street: result.street,
+        house_number: result.house_number,
+        city: result.city,
+        country: result.country,
+        lat: result.lat,
+        lng: result.lng,
+        distance_m: result.distance_m,
+        source: result.source,
+      });
+    })
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : 'Reverse geocode failed.';
+      res.status(502).json({ error: message });
+    });
 });
 
 app.get('/api/places/autocomplete', (req, res, next) => {

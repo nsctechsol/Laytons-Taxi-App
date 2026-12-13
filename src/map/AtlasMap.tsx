@@ -67,6 +67,8 @@ interface AtlasMapProps {
   defaultCenter: LatLng;
   defaultZoom?: number;
   onClick?: (ev: MapClickEvent) => void;
+  /** Fired when the person pans or zooms, not when the map recenters itself. */
+  onMove?: () => void;
   className?: string;
   children?: React.ReactNode;
   /** Kept for API compatibility with the previous provider. */
@@ -79,6 +81,7 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
   defaultCenter,
   defaultZoom = 14,
   onClick,
+  onMove,
   className = 'w-full h-full',
   children,
   showAttribution = true,
@@ -93,6 +96,9 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
   const [failed, setFailed] = useState(false);
   const [tileUnavailable, setTileUnavailable] = useState(false);
   const initializedRef = useRef(false);
+  const onMoveRef = useRef(onMove);
+  onMoveRef.current = onMove;
+  const announcedMoveRef = useRef(false);
   const [pixelRatio, setPixelRatio] = useState(() =>
     typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1)
   );
@@ -285,6 +291,7 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      onMoveRef.current?.();
       const rect = el.getBoundingClientRect();
       const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       const direction = event.deltaY < 0 ? 1 : -1;
@@ -304,9 +311,11 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
     });
     event.currentTarget.setPointerCapture(event.pointerId);
 
+    announcedMoveRef.current = false;
     if (pointersRef.current.size === 2) {
       const [a, b] = [...pointersRef.current.values()];
       gestureRef.current.mode = 'pinch';
+      onMoveRef.current?.();
       gestureRef.current.startZoom = zoom;
       gestureRef.current.pinchDistance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       gestureRef.current.pinchCenter = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -351,6 +360,10 @@ export const AidhMap: React.FC<AtlasMapProps> = ({
     const dy = event.clientY - gesture.startY;
     if (Math.hypot(dx, dy) > 4) gesture.moved = true;
     if (!gesture.moved) return;
+    if (!announcedMoveRef.current) {
+      announcedMoveRef.current = true;
+      onMoveRef.current?.();
+    }
 
     const startWorld = latLngToWorldPx(gesture.startCenter.lat, gesture.startCenter.lng, gesture.startZoom);
     const nextCenter = worldPxToLatLng(startWorld.x - dx, startWorld.y - dy, gesture.startZoom);
@@ -933,6 +946,39 @@ export const RouteLayer: React.FC<RouteLayerProps> = ({
       <polyline points={points} fill="none" stroke="#ffffff" strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={0.95} />
       <polyline points={points} fill="none" stroke={strokeColor} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={0.95} />
     </svg>
+  );
+};
+
+export const SelfLocationMarker: React.FC<{ position: LatLng; accuracyM?: number | null }> = ({
+  position,
+  accuracyM,
+}) => {
+  const ctx = useContext(AtlasMapContext);
+  if (!ctx) return null;
+  const { x, y } = ctx.latLngToContainerPx(position);
+  const metersPerPixel =
+    (156543.03392 * Math.cos((position.lat * Math.PI) / 180)) / 2 ** ctx.zoom;
+  const radius =
+    accuracyM && accuracyM > 0 ? Math.min(140, Math.max(0, accuracyM / metersPerPixel)) : 0;
+  return (
+    <div
+      title="You are here"
+      className="pointer-events-none absolute z-20"
+      style={{ left: `${x}px`, top: `${y}px` }}
+    >
+      {radius > 6 && (
+        <div
+          className="absolute rounded-full border border-sky-600/40 bg-sky-500/20"
+          style={{
+            width: radius * 2,
+            height: radius * 2,
+            left: -radius,
+            top: -radius,
+          }}
+        />
+      )}
+      <div className="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-sky-600 shadow-md" />
+    </div>
   );
 };
 

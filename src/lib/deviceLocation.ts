@@ -39,7 +39,7 @@ async function readNative(options?: ReadOptions): Promise<DeviceFix> {
   }
   const pos = await Geolocation.getCurrentPosition({
     enableHighAccuracy: options?.enableHighAccuracy ?? true,
-    timeout: options?.timeout ?? 10000,
+    timeout: options?.timeout ?? 20000,
     maximumAge: options?.maximumAge ?? 0,
   });
   return {
@@ -48,6 +48,14 @@ async function readNative(options?: ReadOptions): Promise<DeviceFix> {
     heading: pos.coords.heading || 0,
     speedMps: pos.coords.speed,
     accuracy: pos.coords.accuracy,
+  };
+}
+
+function gpsOptions(options?: ReadOptions): PositionOptions {
+  return {
+    enableHighAccuracy: options?.enableHighAccuracy ?? true,
+    timeout: options?.timeout ?? 20000,
+    maximumAge: options?.maximumAge ?? 0,
   };
 }
 
@@ -67,7 +75,7 @@ function readWeb(options?: ReadOptions): Promise<DeviceFix> {
           accuracy: pos.coords.accuracy,
         }),
       (err) => reject({ code: err.code, message: err.message } satisfies DeviceLocationError),
-      options
+      gpsOptions(options)
     );
   });
 }
@@ -101,7 +109,7 @@ export async function watchDeviceLocation(
           accuracy: pos.coords.accuracy,
         }),
       (err) => onError({ code: err.code, message: err.message }),
-      options
+      gpsOptions(options)
     );
     return () => navigator.geolocation.clearWatch(id);
   }
@@ -121,8 +129,8 @@ export async function watchDeviceLocation(
   const id = await Geolocation.watchPosition(
     {
       enableHighAccuracy: options?.enableHighAccuracy ?? true,
-      timeout: options?.timeout ?? 10000,
-      maximumAge: options?.maximumAge ?? 5000,
+      timeout: options?.timeout ?? 20000,
+      maximumAge: options?.maximumAge ?? 0,
     },
     (pos, err) => {
       if (err) {
