@@ -1,27 +1,88 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-const MOTION_MS = 2600;
 const STILL_MS = 1100;
+const FALLBACK_MS = 9000;
 
 /**
- * Startup screen sized to the phone. The taxi animation fills the width, and
- * the slogan sits in the safe area so it stays clear of the island and the
- * home indicator on every iPhone.
+ * Full-screen intro. The approved street clip plays once, horn included,
+ * then the app appears. A still stands in when motion is reduced.
  */
 export const StartupSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const [leaving, setLeaving] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const fillRef = useRef<HTMLVideoElement>(null);
+  const finished = useRef(false);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
   const reduced =
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reduced ? STILL_MS : MOTION_MS;
+  // A tall or very wide screen would crop the title under object-fit: cover.
+  const needsFill =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(max-aspect-ratio: 11/10), (min-aspect-ratio: 2/1)').matches;
+
+  const finish = useCallback(() => {
+    if (finished.current) return;
+    finished.current = true;
+    setLeaving(true);
+    window.setTimeout(() => onDoneRef.current(), 300);
+  }, []);
 
   useEffect(() => {
-    const leaveTimer = window.setTimeout(() => setLeaving(true), Math.max(400, duration - 280));
-    const doneTimer = window.setTimeout(onDone, duration);
-    return () => {
-      window.clearTimeout(leaveTimer);
-      window.clearTimeout(doneTimer);
+    if (reduced) {
+      const leaveTimer = window.setTimeout(() => setLeaving(true), Math.max(400, STILL_MS - 280));
+      const doneTimer = window.setTimeout(() => onDoneRef.current(), STILL_MS);
+      return () => {
+        window.clearTimeout(leaveTimer);
+        window.clearTimeout(doneTimer);
+      };
+    }
+
+    const video = videoRef.current;
+    const fill = fillRef.current;
+    let cancelled = false;
+    const fallback = window.setTimeout(() => finish(), FALLBACK_MS);
+
+    const start = async () => {
+      if (!video || cancelled) return;
+      // The horn is this clip's own audio. The blurred copy stays silent.
+      video.muted = false;
+      video.volume = 1;
+      if (fill) {
+        fill.muted = true;
+        void fill.play().catch(() => {});
+      }
+      try {
+        await video.play();
+      } catch {
+        if (cancelled || !video) return;
+        video.muted = true;
+        try {
+          await video.play();
+        } catch {
+          if (!cancelled) finish();
+        }
+      }
     };
-  }, [duration, onDone]);
+    void start();
+
+    const sync = window.setInterval(() => {
+      const main = videoRef.current;
+      const backdrop = fillRef.current;
+      if (!main || !backdrop || main.paused) return;
+      if (Math.abs(backdrop.currentTime - main.currentTime) > 0.12) {
+        backdrop.currentTime = main.currentTime;
+      }
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(sync);
+      window.clearTimeout(fallback);
+      video?.pause();
+      fill?.pause();
+    };
+  }, [finish, reduced]);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,33 +104,42 @@ export const StartupSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
 
   return (
     <div
-      className={`fixed inset-0 z-[120] flex flex-col bg-[#0b1220] text-white transition-opacity duration-300 ${
+      className={`startup-splash fixed inset-0 z-[120] bg-[#0b1220] transition-opacity duration-300 ${
         leaving ? 'opacity-0' : 'opacity-100'
       }`}
       role="img"
-      aria-label="Ride with Layton's Taxi. Truro, Nova Scotia."
+      aria-label="Layton's Taxi. Ride With Us."
     >
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-        <img
-          src={reduced ? '/startup-poster.png' : '/startup.png'}
-          alt=""
-          className="startup-scene w-full max-w-xl object-contain"
-        />
-      <div className="w-full max-w-md pt-2 text-center">
-        <p className="startup-copy text-[11px] font-semibold uppercase tracking-[0.28em] text-amber-400">
-          Layton's Taxi
-        </p>
-        <h1 className="startup-copy mt-2 font-display text-[clamp(1.65rem,7.6vw,2.7rem)] font-extrabold leading-[1.05] tracking-tight">
-          Ride with
-          <br />
-          Layton's Taxi
-        </h1>
-        <p className="startup-copy mt-3 text-sm font-medium text-slate-300">Truro, Nova Scotia</p>
-        <div className="mx-auto mt-5 h-1 w-28 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
-          <div className="startup-bar h-full rounded-full bg-amber-400" />
-        </div>
-      </div>
-      </div>
+      <img src="/startup-poster.jpg" alt="" className="startup-fill" />
+      {reduced ? (
+        <img src="/startup-poster.jpg" alt="" className="startup-clip" />
+      ) : (
+        <>
+          {needsFill ? (
+            <video
+              ref={fillRef}
+              className="startup-fill"
+              src="/startup.mp4"
+              poster="/startup-poster.jpg"
+              muted
+              playsInline
+              preload="auto"
+              aria-hidden="true"
+            />
+          ) : null}
+          <video
+            ref={videoRef}
+            className="startup-clip"
+            src="/startup.mp4"
+            poster="/startup-poster.jpg"
+            playsInline
+            preload="auto"
+            disablePictureInPicture
+            onEnded={finish}
+            onError={finish}
+          />
+        </>
+      )}
     </div>
   );
 };
