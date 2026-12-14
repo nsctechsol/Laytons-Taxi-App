@@ -89,8 +89,8 @@ export const DriverApp: React.FC<DriverAppProps> = ({
 
   return (
     <div className="min-h-dvh bg-slate-50 pt-[env(safe-area-inset-top)] lg:bg-slate-950 lg:pt-0">
-      <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top))] w-full flex-col overflow-hidden bg-slate-50 lg:my-5 lg:min-h-[calc(100dvh-40px)] lg:max-w-[460px] lg:rounded-[2.25rem] lg:shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)] lg:ring-1 lg:ring-white/10">
-        <header className="relative z-20 flex items-center justify-between gap-3 bg-slate-950 px-4 py-3 text-white">
+      <div className="mx-auto flex h-[calc(100dvh-env(safe-area-inset-top))] w-full min-h-0 flex-col overflow-hidden bg-slate-50 lg:my-5 lg:h-[calc(100dvh-40px)] lg:max-w-[460px] lg:rounded-[2.25rem] lg:shadow-[0_30px_90px_-20px_rgba(0,0,0,0.75)] lg:ring-1 lg:ring-white/10">
+        <header className="relative z-20 flex shrink-0 items-center justify-between gap-3 bg-slate-950 px-4 py-3 text-white">
           <button
             type="button"
             onClick={onExit}
@@ -115,7 +115,7 @@ export const DriverApp: React.FC<DriverAppProps> = ({
             onChangeServer={onChangeServer}
           />
         ) : (
-          <div className="flex-1 pb-8">
+          <div className="min-h-0 flex-1 overflow-y-auto pb-8">
             <div className="relative overflow-hidden bg-slate-950 px-5 pb-6 pt-4 text-white">
               <div
                 className="pointer-events-none absolute inset-0 opacity-80"

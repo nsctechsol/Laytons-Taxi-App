@@ -630,7 +630,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
     : undefined;
 
   return (
-    <div className="min-h-[calc(100dvh-var(--app-header))] bg-slate-50 pb-[var(--phone-nav)] lg:pb-8">
+    <div className="flex min-h-0 flex-1 flex-col bg-slate-50">
+      {/* Map and ride details scroll here. The phone tab bar is a sibling below, not part of this column. */}
+      <div className="min-h-0 flex-1 overflow-y-auto pb-[var(--phone-nav)] lg:pb-8">
       {/* Name and sign-out sit under the site header and above the section buttons. */}
       <div className="border-b border-slate-200 bg-white px-4 py-2.5 lg:px-6">
         <div data-driver-identity="true" className="flex w-full items-center justify-between gap-2 text-xs">
@@ -1429,9 +1431,10 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
           </form>
         )}
       </div>
+      </div>
 
-      {/* Mobile Bottom Tab Bar (Thumb Zone) */}
-      <nav className="ios-tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 lg:hidden">
+      {/* Phone bottom bar. Fixed to the viewport, outside the scrolling ride column. */}
+      <nav className="ios-tabbar fixed inset-x-0 bottom-0 z-40 grid shrink-0 grid-cols-5 lg:hidden">
         {[
           { id: 'home', label: 'Home', icon: Home },
           { id: 'ride', label: 'Ride', icon: Navigation },
