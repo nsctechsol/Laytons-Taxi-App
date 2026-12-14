@@ -25,6 +25,7 @@ import {
   MapRecenterController,
   Pin,
   RouteLayer,
+  VehicleMarkerWithPopup,
   type LatLng,
 } from '../components/MapsComponents.tsx';
 import {
@@ -48,6 +49,60 @@ import type {
   Ride,
   VehicleCategory,
 } from '../types.ts';
+
+function finitePoint(lat: unknown, lng: unknown): LatLng | null {
+  const la = Number(lat);
+  const ln = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln)) return null;
+  return { lat: la, lng: ln };
+}
+
+/** Route from the taxi to the drop-off. Mounted only while the customer is in the car. */
+function ActiveRideRouteMap({
+  origin,
+  destination,
+  subtitle,
+  iconKey,
+}: {
+  origin: LatLng;
+  destination: LatLng;
+  subtitle?: string;
+  iconKey?: string;
+}) {
+  return (
+    <div className="px-4 pt-3 lg:px-6">
+      <div
+        className="h-[clamp(240px,36dvh,320px)] overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:h-[420px]"
+        aria-label="Active ride route"
+        data-active-route="true"
+      >
+        <AidhMapProvider>
+          <AidhMap
+            defaultCenter={origin}
+            defaultZoom={14}
+            className="h-full w-full min-h-[240px] lg:min-h-[420px]"
+          >
+            <VehicleMarkerWithPopup
+              marker={{
+                id: 'active-ride-driver',
+                lat: origin.lat,
+                lng: origin.lng,
+                title: 'Your taxi',
+                subtitle,
+                iconKey: iconKey || 'sedan',
+                isBusy: true,
+              }}
+            />
+            <AdvancedMarker position={destination} title="Destination">
+              <Pin background="#d97706" borderColor="#78350f" glyphColor="#ffffff" />
+            </AdvancedMarker>
+            <RouteLayer origin={origin} destination={destination} strokeColor="#d97706" />
+          </AidhMap>
+        </AidhMapProvider>
+      </div>
+    </div>
+  );
+}
 
 interface DriverPortalProps {
   user: AuthUser;
@@ -88,6 +143,7 @@ interface DriverDashboardData {
     registration_number: string;
     passenger_seats: number;
     vehicle_photo?: string | null;
+    icon_key?: string;
     approval_status: string;
   } | null;
   documents: Array<{
@@ -563,54 +619,30 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
 
   const unreadNotifs = notifications.filter((n) => !n.is_read).length;
   const activeRide = dash?.active_ride || null;
+  const storedDriverPoint =
+    finitePoint(dash?.location?.latitude, dash?.location?.longitude) ??
+    finitePoint(activeRide?.driver_lat, activeRide?.driver_lng);
+  const routeOrigin = gpsPos ?? storedDriverPoint;
+  const routeDestination =
+    activeRide?.status === 'Trip Started' ? finitePoint(activeRide.destination_lat, activeRide.destination_lng) : null;
+  const vehicleLabel = dash?.vehicle
+    ? `${dash.vehicle.color} ${dash.vehicle.make} ${dash.vehicle.model}`.replace(/\s+/g, ' ').trim()
+    : undefined;
 
   return (
     <div className="min-h-[calc(100dvh-var(--app-header))] bg-slate-50 pb-[var(--phone-nav)] lg:pb-8">
-      {/* Top Desktop/Mobile Strip */}
-      <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 lg:px-6">
-        <nav
-          aria-label="Driver sections"
-          className="grid w-full min-w-0 basis-full grid-cols-2 gap-2 overflow-x-hidden rounded-[1.75rem] bg-slate-100 p-1.5"
-        >
-          {[
-            { id: 'home' as const, label: 'Home & Availability', icon: Home },
-            { id: 'ride' as const, label: activeRide ? 'Current Ride (Active)' : 'Current Ride', icon: Navigation },
-            { id: 'history' as const, label: 'History & Earnings', icon: History },
-            { id: 'vehicle' as const, label: 'Vehicle', icon: Car },
-            { id: 'documents' as const, label: 'Documents', icon: FileText },
-            { id: 'ratings' as const, label: 'Ratings', icon: Star },
-            { id: 'notifications' as const, label: `Alerts${unreadNotifs ? ` (${unreadNotifs})` : ''}`, icon: Bell },
-            { id: 'profile' as const, label: 'Profile', icon: UserIcon },
-          ].map((item) => {
-            const Icon = item.icon;
-            const selected = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={selected ? 'page' : undefined}
-                onClick={() => setTab(item.id)}
-                className={`flex min-h-11 w-full min-w-0 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-center text-xs font-semibold leading-snug cursor-pointer ${
-                  selected ? 'bg-white text-slate-900 shadow-sm' : 'bg-white/60 text-slate-600 hover:bg-white hover:text-slate-900'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 whitespace-normal break-words">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex w-full items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-900">{user.full_name}</span>
-            <span className="text-slate-400">·</span>
-            <span className="inline-flex items-center gap-1 text-slate-600">
+      {/* Name and sign-out sit under the site header and above the section buttons. */}
+      <div className="border-b border-slate-200 bg-white px-4 py-2.5 lg:px-6">
+        <div data-driver-identity="true" className="flex w-full items-center justify-between gap-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-semibold text-slate-900">{user.full_name}</span>
+            <span className="shrink-0 text-slate-400">·</span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-slate-600">
               <span className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-500' : 'bg-slate-300'}`} />
               {wsConnected ? 'Dispatch Live' : 'Reconnecting'}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setTab('notifications')}
@@ -642,7 +674,49 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
             </button>
           </div>
         </div>
+        <nav
+          aria-label="Driver sections"
+          className="mt-2.5 grid w-full min-w-0 grid-cols-2 gap-2 overflow-x-hidden rounded-[1.75rem] bg-slate-100 p-1.5"
+        >
+          {[
+            { id: 'home' as const, label: 'Home & Availability', icon: Home },
+            { id: 'ride' as const, label: activeRide ? 'Current Ride (Active)' : 'Current Ride', icon: Navigation },
+            { id: 'history' as const, label: 'History & Earnings', icon: History },
+            { id: 'vehicle' as const, label: 'Vehicle', icon: Car },
+            { id: 'documents' as const, label: 'Documents', icon: FileText },
+            { id: 'ratings' as const, label: 'Ratings', icon: Star },
+            { id: 'notifications' as const, label: `Alerts${unreadNotifs ? ` (${unreadNotifs})` : ''}`, icon: Bell },
+            { id: 'profile' as const, label: 'Profile', icon: UserIcon },
+          ].map((item) => {
+            const Icon = item.icon;
+            const selected = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={selected ? 'page' : undefined}
+                onClick={() => setTab(item.id)}
+                className={`flex min-h-11 w-full min-w-0 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-center text-xs font-semibold leading-snug cursor-pointer ${
+                  selected ? 'bg-white text-slate-900 shadow-sm' : 'bg-white/60 text-slate-600 hover:bg-white hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 whitespace-normal break-words">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
+
+      {routeOrigin && routeDestination && activeRide?.status === 'Trip Started' && (
+        <ActiveRideRouteMap
+          key={activeRide.id}
+          origin={routeOrigin}
+          destination={routeDestination}
+          subtitle={vehicleLabel}
+          iconKey={dash?.vehicle?.icon_key || activeRide.icon_key}
+        />
+      )}
 
       {/* Approval Status Gate Banner */}
       {dash && dash.driver.approval_status !== 'approved' && (
@@ -928,8 +1002,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-[390px_1fr] gap-5">
-                <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div>
                       <p className="text-xs font-mono-num text-slate-500">{activeRide.booking_code}</p>
@@ -1041,50 +1114,6 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
 
                   </div>
                 </div>
-
-                {/* Driver Active Ride Map */}
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden min-h-[460px]">
-                  <AidhMapProvider>
-                    <AidhMap
-                      defaultCenter={gpsPos || { lat: activeRide.pickup_lat, lng: activeRide.pickup_lng }}
-                      defaultZoom={14}
-                      className="w-full h-full min-h-[460px]"
-                    >
-                      {gpsPos && (
-                        <AdvancedMarker position={gpsPos} title="Your Location">
-                          <Pin background="#0f172a" borderColor="#f59e0b" glyphColor="#f59e0b" />
-                        </AdvancedMarker>
-                      )}
-                      <AdvancedMarker
-                        position={{ lat: activeRide.pickup_lat, lng: activeRide.pickup_lng }}
-                        title="Customer Pickup"
-                      >
-                        <Pin background="#16a34a" borderColor="#14532d" glyphColor="#ffffff" />
-                      </AdvancedMarker>
-                      <AdvancedMarker
-                        position={{ lat: activeRide.destination_lat, lng: activeRide.destination_lng }}
-                        title="Destination"
-                      >
-                        <Pin background="#d97706" borderColor="#78350f" glyphColor="#ffffff" />
-                      </AdvancedMarker>
-
-                      <RouteLayer
-                        origin={
-                          activeRide.status === 'Trip Started'
-                            ? gpsPos || { lat: activeRide.pickup_lat, lng: activeRide.pickup_lng }
-                            : gpsPos || { lat: activeRide.pickup_lat, lng: activeRide.pickup_lng }
-                        }
-                        destination={
-                          activeRide.status === 'Trip Started'
-                            ? { lat: activeRide.destination_lat, lng: activeRide.destination_lng }
-                            : { lat: activeRide.pickup_lat, lng: activeRide.pickup_lng }
-                        }
-                        strokeColor={activeRide.status === 'Trip Started' ? '#d97706' : '#0f172a'}
-                      />
-                    </AidhMap>
-                  </AidhMapProvider>
-                </div>
-              </div>
             )}
           </div>
         )}
