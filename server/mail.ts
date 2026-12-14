@@ -1,12 +1,21 @@
+import fs from 'node:fs';
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { db, getSettingsMap } from './db.ts';
+import { englishList, readProviderEnv } from './providerEnv.ts';
 import { renderRideMap, type MapPoint } from './rideMap.ts';
 
 export interface MailResult {
   configured: boolean;
   sent: number;
   failed: number;
+}
+
+function sendmailBinary(): string | null {
+  for (const candidate of ['/usr/sbin/sendmail', '/usr/bin/sendmail']) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
 }
 
 function mailSettings(): {
@@ -16,13 +25,64 @@ function mailSettings(): {
   user: string;
   pass: string;
   from: string;
+  sendmail: string | null;
+  missingReason: string;
 } {
-  const host = (process.env.SMTP_HOST || '').trim();
-  const user = (process.env.SMTP_USER || '').trim();
-  const pass = process.env.SMTP_PASS || '';
-  const port = Number(process.env.SMTP_PORT || 465);
-  const from = (process.env.SMTP_FROM || 'Layton\'s Taxi <info@laytonstaxi.ca>').trim();
-  return { enabled: Boolean(host && user && pass), host, port, user, pass, from };
+  const host = readProviderEnv('SMTP_HOST');
+  const user = readProviderEnv('SMTP_USER');
+  const pass = readProviderEnv('SMTP_PASS');
+  const portNumber = Number(readProviderEnv('SMTP_PORT') || 465);
+  const port = Number.isFinite(portNumber) && portNumber > 0 ? portNumber : 465;
+  const from =
+    readProviderEnv('SMTP_FROM') ||
+    (user ? `Layton's Taxi <${user}>` : "Layton's Taxi <info@laytonstaxi.ca>");
+  const sendmail = host ? null : sendmailBinary();
+  const localHost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  const authed = Boolean(host && user && pass);
+  const openRelay = Boolean(localHost && !user && !pass);
+  const enabled = authed || openRelay || Boolean(sendmail);
+  const missing: string[] = [];
+  if (!enabled) {
+    if (!host) missing.push('SMTP_HOST');
+    if (!user) missing.push('SMTP_USER');
+    if (!pass) missing.push('SMTP_PASS');
+  }
+  const missingReason = `Mail is not configured. Missing ${englishList(missing)}.`;
+  return { enabled, host, port, user, pass, from, sendmail, missingReason };
+}
+
+function createMailTransport(settings: ReturnType<typeof mailSettings>): Transporter {
+  if (settings.sendmail) {
+    return nodemailer.createTransport({
+      sendmail: true,
+      newline: 'unix',
+      path: settings.sendmail,
+    });
+  }
+  return nodemailer.createTransport({
+    host: settings.host,
+    port: settings.port,
+    secure: settings.port === 465,
+    requireTLS: settings.port === 587,
+    auth: settings.user && settings.pass ? { user: settings.user, pass: settings.pass } : undefined,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  });
+}
+
+/** Why a receipt email cannot be attempted, or null when a transport is configured. */
+export function mailConfigProblem(): string | null {
+  const settings = mailSettings();
+  return settings.enabled ? null : settings.missingReason;
+}
+
+export function mailTransportLabel(): string {
+  const settings = mailSettings();
+  if (!settings.enabled) return settings.missingReason;
+  if (settings.sendmail) return 'local sendmail';
+  if (!settings.user) return `SMTP ${settings.host}:${settings.port} without a mailbox login`;
+  return `SMTP ${settings.host}:${settings.port}`;
 }
 
 function escapeHtml(value: string): string {
@@ -44,10 +104,23 @@ export interface MailSendResult {
 
 function scrubProviderSecrets(message: string): string {
   let text = message.replace(/\s+/g, ' ').trim();
-  for (const secret of [process.env.SMTP_PASS, process.env.TWILIO_AUTH_TOKEN, process.env.TWILIO_ACCOUNT_SID]) {
+  for (const secret of [readProviderEnv('SMTP_PASS'), readProviderEnv('TWILIO_AUTH_TOKEN'), readProviderEnv('TWILIO_ACCOUNT_SID')]) {
     if (secret) text = text.split(secret).join('[redacted]');
   }
   return text.slice(0, 180);
+}
+
+function mailFailureReason(err: unknown): string {
+  const code =
+    typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+  const message = err instanceof Error ? err.message : 'Email send failed.';
+  if (code === 'EAUTH' || /535|invalid login|authentication failed|username and password not accepted/i.test(message)) {
+    return 'Mail authentication failed. The mailbox username or password was rejected.';
+  }
+  if (code === 'ETIMEDOUT' || code === 'ECONNECTION' || code === 'ESOCKET' || code === 'EDNS' || code === 'ENOTFOUND') {
+    return 'Could not reach the mail server.';
+  }
+  return scrubProviderSecrets(message);
 }
 
 /** Plain receipt email. The text body is the receipt; HTML only repeats it. */
@@ -58,33 +131,24 @@ export async function sendPlainEmail(input: { to: string; subject: string; text:
     return { status: 'skipped', reason: 'No email address on the account.' };
   }
   if (!settings.enabled) {
-    return {
-      status: 'not_configured',
-      reason: 'Mail is not configured. Set SMTP_HOST, SMTP_USER, and SMTP_PASS.',
-    };
+    return { status: 'not_configured', reason: settings.missingReason };
   }
   try {
-    const transport = nodemailer.createTransport({
-      host: settings.host,
-      port: settings.port,
-      secure: settings.port === 465,
-      auth: { user: settings.user, pass: settings.pass },
-    });
+    const transport = createMailTransport(settings);
     const html = `<pre style="font-family:sans-serif;font-size:15px;line-height:1.5;white-space:pre-wrap;color:#0f172a">${escapeHtml(
       input.text
     )}</pre>`;
     await transport.sendMail({
       from: settings.from,
       to,
-      replyTo: settings.user,
+      replyTo: settings.user || undefined,
       subject: input.subject.slice(0, 180),
       text: input.text,
       html,
     });
     return { status: 'sent', reason: null };
   } catch (err) {
-    const reason = scrubProviderSecrets(err instanceof Error ? err.message : 'Email send failed.');
-    return { status: 'failed', reason };
+    return { status: 'failed', reason: mailFailureReason(err) };
   }
 }
 
@@ -104,12 +168,7 @@ export async function sendAnnouncementEmails(input: {
     return { configured: true, sent: 0, failed: 0 };
   }
 
-  const transport = nodemailer.createTransport({
-    host: settings.host,
-    port: settings.port,
-    secure: settings.port === 465,
-    auth: { user: settings.user, pass: settings.pass },
-  });
+  const transport = createMailTransport(settings);
 
   const text = `${input.message}\n\n— Layton's Taxi, Truro`;
   const html = `<p style="font-family:sans-serif;font-size:16px;line-height:1.5;color:#0f172a">${escapeHtml(
@@ -128,7 +187,7 @@ export async function sendAnnouncementEmails(input: {
         await transport.sendMail({
           from: settings.from,
           to,
-          replyTo: settings.user,
+          replyTo: settings.user || undefined,
           subject: input.title.slice(0, 180),
           text,
           html,
@@ -136,7 +195,7 @@ export async function sendAnnouncementEmails(input: {
         sent += 1;
       } catch (err) {
         failed += 1;
-        console.error('Announcement email failed:', err instanceof Error ? err.message : err);
+        console.error('Announcement email failed:', mailFailureReason(err));
       }
     }
   }
@@ -221,19 +280,14 @@ async function deliver(
 ): Promise<void> {
   const settings = mailSettings();
   if (!settings.enabled || messages.length === 0) return;
-  const transport: Transporter = nodemailer.createTransport({
-    host: settings.host,
-    port: settings.port,
-    secure: settings.port === 465,
-    auth: { user: settings.user, pass: settings.pass },
-  });
+  const transport: Transporter = createMailTransport(settings);
   for (const message of messages) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(message.to)) continue;
     try {
       await transport.sendMail({
         from: settings.from,
         to: message.to,
-        replyTo: settings.user,
+        replyTo: settings.user || undefined,
         subject: message.subject.slice(0, 180),
         text: message.text,
         html: message.html,
@@ -242,7 +296,7 @@ async function deliver(
           : undefined,
       });
     } catch (err) {
-      console.error('Trip email failed:', err instanceof Error ? err.message : err);
+      console.error('Trip email failed:', mailFailureReason(err));
     }
   }
 }

@@ -25,6 +25,18 @@ read -r -s -p "Twilio Auth Token: " TOKEN
 echo
 read -r -p "Twilio phone number (example +19025550199): " FROM
 
+# A pasted value often keeps a trailing carriage return. Twilio then rejects it as a bad token.
+trim_env() {
+  local value="$1"
+  value="${value//$'\r'/}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf '%s' "$value"
+}
+SID="$(trim_env "$SID")"
+TOKEN="$(trim_env "$TOKEN")"
+FROM="$(trim_env "$FROM")"
+
 if [[ ! "$SID" =~ ^AC[0-9a-fA-F]{32}$ ]]; then
   echo "The Account SID should start with AC and be 34 characters."
   exit 1

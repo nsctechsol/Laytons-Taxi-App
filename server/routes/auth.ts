@@ -148,13 +148,17 @@ router.post('/send-otp', rateLimit(8, 60_000), async (req, res) => {
     const error =
       reason === 'OUT_OF_CREDIT'
         ? 'The Twilio account is out of credit. Add funds in the Twilio console, then try again.'
-        : reason === 'TRIAL_TEMPLATE'
-          ? 'This Twilio account is still a trial, so it cannot send the Layton’s Taxi code. Upgrade the account, then try again.'
-          : reason === 'TRIAL_UNVERIFIED'
-            ? 'This Twilio account can text only numbers you verified inside Twilio. Verify this phone, or upgrade the account, then try again.'
-            : reason.startsWith('Text message was refused')
-              ? `${reason} Check the Twilio logs, then try again.`
-              : 'The text message could not be sent. Check the number and try again.';
+        : reason === 'AUTH_FAILED'
+          ? 'SMS authentication failed. The Twilio account SID or auth token was rejected.'
+          : reason === 'BAD_FROM_NUMBER'
+            ? 'The SMS from-number was rejected.'
+            : reason === 'TRIAL_TEMPLATE'
+              ? 'This Twilio account is still a trial, so it cannot send the Layton’s Taxi code. Upgrade the account, then try again.'
+              : reason === 'TRIAL_UNVERIFIED'
+                ? 'This Twilio account can text only numbers you verified inside Twilio. Verify this phone, or upgrade the account, then try again.'
+                : reason.startsWith('Text message was refused')
+                  ? `${reason} Check the Twilio logs, then try again.`
+                  : 'The text message could not be sent. Check the number and try again.';
     res.status(502).json({ error });
     return;
   }

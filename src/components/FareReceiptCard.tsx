@@ -18,15 +18,11 @@ function deliveryLabel(row: ReceiptDelivery): string {
   const who = row.party === 'driver' ? 'driver' : 'customer';
   const channel = row.channel === 'sms' ? 'Text' : 'Email';
   if (row.status === 'sent') return `${channel} to the ${who}: sent`;
-  if (row.status === 'not_configured') {
-    return row.channel === 'sms'
-      ? `Text to the ${who}: waiting on SMS setup`
-      : `Email to the ${who}: waiting on mail setup`;
-  }
+  const detail = row.reason?.trim();
   if (row.status === 'skipped') {
-    return `${channel} to the ${who}: skipped${row.reason ? ` — ${row.reason}` : ''}`;
+    return `${channel} to the ${who}: skipped${detail ? ` — ${detail}` : ''}`;
   }
-  return `${channel} to the ${who}: not sent${row.reason ? ` — ${row.reason}` : ''}`;
+  return `${channel} to the ${who}: not sent${detail ? ` — ${detail}` : ''}`;
 }
 
 export function FareReceiptCard({ ride, symbol }: { ride: Ride; symbol: string }) {
@@ -77,7 +73,9 @@ export function FareReceiptCard({ ride, symbol }: { ride: Ride; symbol: string }
       {receipts.length > 0 && (
         <ul className="space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
           {receipts.map((row) => (
-            <li key={`${row.channel}-${row.party}-${row.created_at}`}>{deliveryLabel(row)}</li>
+            <li data-receipt-status={row.status} key={`${row.channel}-${row.party}-${row.created_at}`}>
+              {deliveryLabel(row)}
+            </li>
           ))}
         </ul>
       )}

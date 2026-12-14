@@ -20,6 +20,8 @@ import { mapRoute, resolveMapCenter, searchContext } from './server/map/index.ts
 import { reverseAddress } from './server/map/geocode.ts';
 import { searchPlaces } from './server/map/geocode.ts';
 import { firebaseWebConfig } from './server/firebasePhone.ts';
+import { mailTransportLabel } from './server/mail.ts';
+import { smsConfigProblem } from './server/sms.ts';
 import { serviceWindow } from './src/lib/serviceHours.ts';
 
 initDatabase();
@@ -315,6 +317,10 @@ async function startServer() {
     console.log('  or type it into the Laytons Taxi app on first launch.');
     console.log('  If the phone cannot reach it, allow Node.js through the firewall');
     console.log('  (Windows: "Allow an app through Windows Firewall", Private networks).');
+    console.log('');
+    console.log(`  Receipt email: ${mailTransportLabel()}`);
+    const smsProblem = smsConfigProblem();
+    console.log(`  Receipt SMS: ${smsProblem ?? 'Twilio settings are present.'}`);
     console.log('');
   });
 }

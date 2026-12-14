@@ -423,6 +423,7 @@ router.post('/rides/:id/status', async (req: AuthedRequest, res) => {
 
   let finalFareBreakdown: ReturnType<typeof calculateFare> = null;
 
+  try {
   db.transaction(() => {
     if (nextStatus === 'Driver Arriving') {
       db.prepare("UPDATE rides SET status = 'Driver Arriving', updated_at = datetime('now') WHERE id = ?").run(rideId);
@@ -477,12 +478,17 @@ router.post('/rides/:id/status', async (req: AuthedRequest, res) => {
       );
       const totalFare = finalFareBreakdown ? finalFareBreakdown.total_fare : 0;
 
-      db.prepare(
-        `UPDATE rides
-         SET status = 'Trip Completed', actual_distance_km = ?, actual_duration_min = ?,
-             waiting_minutes = ?, final_fare = ?, completed_at = datetime('now'), updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(actualDistKm, actualDurationMin, waitingMin, totalFare, rideId);
+      const completed = db
+        .prepare(
+          `UPDATE rides
+           SET status = 'Trip Completed', actual_distance_km = ?, actual_duration_min = ?,
+               waiting_minutes = ?, final_fare = ?, completed_at = datetime('now'), updated_at = datetime('now')
+           WHERE id = ? AND status = 'Trip Started'`
+        )
+        .run(actualDistKm, actualDurationMin, waitingMin, totalFare, rideId);
+      if (completed.changes !== 1) {
+        throw new Error('RIDE_ALREADY_FINISHED');
+      }
 
       if (finalFareBreakdown) {
         db.prepare(
@@ -520,6 +526,13 @@ router.post('/rides/:id/status', async (req: AuthedRequest, res) => {
        VALUES (?, ?, ?, ?)`
     ).run(rideId, nextStatus, req.user!.id, `Updated by driver`);
   })();
+  } catch (err) {
+    if (err instanceof Error && err.message === 'RIDE_ALREADY_FINISHED') {
+      res.status(409).json({ error: 'This ride is already finished.' });
+      return;
+    }
+    throw err;
+  }
 
   const notifTitleMap: Record<string, string> = {
     'Driver Arriving': 'Driver Is On The Way',

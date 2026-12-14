@@ -25,6 +25,19 @@ SMTP_USER="${SMTP_USER:-info@laytonstaxi.ca}"
 read -r -s -p "Mailbox password: " SMTP_PASS
 echo
 
+# A pasted value often keeps a trailing carriage return, which the mailbox then rejects.
+trim_env() {
+  local value="$1"
+  value="${value//$'\r'/}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf '%s' "$value"
+}
+SMTP_HOST="$(trim_env "$SMTP_HOST")"
+SMTP_PORT="$(trim_env "$SMTP_PORT")"
+SMTP_USER="$(trim_env "$SMTP_USER")"
+SMTP_PASS="$(trim_env "$SMTP_PASS")"
+
 if [[ ! "$SMTP_PORT" =~ ^[0-9]+$ ]]; then
   echo "The port should be a number, usually 465."
   unset SMTP_PASS
