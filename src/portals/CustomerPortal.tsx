@@ -27,6 +27,7 @@ import {
   type LatLng,
   type MarkerDragEndEvent,
 } from '../components/MapsComponents.tsx';
+import { FareReceiptCard } from '../components/FareReceiptCard.tsx';
 import { VehicleCategoryIcon } from '../components/VehicleIcons.tsx';
 import { apiFetch, clearPortalSession, formatMoney, usePortalWebSocket } from '../lib/api.ts';
 import { rideStatusLabel } from '../lib/rideStatus.ts';
@@ -793,44 +794,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                 {/* Completed Receipt + Rating + Complaint */}
                 {activeRide.status === 'Trip Completed' && (
                   <div className="space-y-4">
-                    <div className="rounded-xl border border-slate-200 p-4 space-y-2 text-xs bg-white">
-                      <h3 className="text-sm font-bold text-slate-900">Final Fare Receipt</h3>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Distance / Duration</span>
-                        <span className="font-mono-num">
-                          {(activeRide.actual_distance_km ?? activeRide.estimated_distance_km).toFixed(2)} km ·{' '}
-                          {Math.round(activeRide.actual_duration_min ?? activeRide.estimated_duration_min)} min
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Base Fare</span>
-                        <span className="font-mono-num">{formatMoney(activeRide.base_fare, sym)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Distance Fare</span>
-                        <span className="font-mono-num">{formatMoney(activeRide.distance_fare, sym)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Time Fare</span>
-                        <span className="font-mono-num">{formatMoney(activeRide.time_fare, sym)}</span>
-                      </div>
-                      {Number(activeRide.waiting_fare || 0) > 0 && (
-                        <div className="flex justify-between text-slate-600">
-                          <span>Waiting Charges</span>
-                          <span className="font-mono-num">{formatMoney(activeRide.waiting_fare, sym)}</span>
-                        </div>
-                      )}
-                      {Number(activeRide.additional_charges || 0) > 0 && (
-                        <div className="flex justify-between text-slate-600">
-                          <span>Additional Charges</span>
-                          <span className="font-mono-num">{formatMoney(activeRide.additional_charges, sym)}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between pt-2 border-t border-slate-200 text-sm font-bold text-slate-900">
-                        <span>Total Paid</span>
-                        <span className="font-mono-num">{formatMoney(activeRide.final_fare ?? activeRide.total_fare, sym)}</span>
-                      </div>
-                    </div>
+                    <FareReceiptCard ride={activeRide} symbol={sym} />
 
                     {!ratingSubmitted && !activeRide.my_rating ? (
                       <form onSubmit={handleSubmitRating} className="rounded-xl border border-slate-200 p-4 space-y-3">
@@ -1203,7 +1167,22 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
           ) : (
             <>
             <div className="space-y-3 md:hidden">
-              {rides.map((r) => (
+              {rides.map((r) =>
+                r.status === 'Trip Completed' ? (
+                  <div key={r.id} className="space-y-2">
+                    <FareReceiptCard ride={r} symbol={sym} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveRide(r);
+                        setTab('book');
+                      }}
+                      className="text-xs font-semibold text-amber-700 cursor-pointer"
+                    >
+                      Open this trip
+                    </button>
+                  </div>
+                ) : (
                 <button
                   key={r.id}
                   type="button"
@@ -1226,7 +1205,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                     {r.pickup_at ? ` · ${formatPickupAt(r.pickup_at)}` : ''}
                   </p>
                 </button>
-              ))}
+                )
+              )}
             </div>
             <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white md:block">
               <table className="w-full text-left text-xs">
@@ -1256,10 +1236,15 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ user, token, con
                         <p className="text-slate-500">{r.category_name}</p>
                       </td>
                       <td className="py-3 px-4 font-medium text-slate-800">{rideStatusLabel(r.status, 'customer', r.cancellation_reason)}</td>
-                      <td className="py-3 px-4 text-right font-mono-num font-bold text-slate-900">
+                      <td className="py-3 px-4 text-right align-top font-mono-num font-bold text-slate-900">
                         {formatMoney(r.final_fare ?? r.estimated_fare, sym)}
+                        {r.status === 'Trip Completed' && (
+                          <div className="mt-3 text-left">
+                            <FareReceiptCard ride={r} symbol={sym} />
+                          </div>
+                        )}
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right align-top">
                         <button
                           type="button"
                           onClick={() => {

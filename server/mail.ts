@@ -37,6 +37,57 @@ export function isMailConfigured(): boolean {
   return mailSettings().enabled;
 }
 
+export interface MailSendResult {
+  status: 'sent' | 'failed' | 'skipped' | 'not_configured';
+  reason: string | null;
+}
+
+function scrubProviderSecrets(message: string): string {
+  let text = message.replace(/\s+/g, ' ').trim();
+  for (const secret of [process.env.SMTP_PASS, process.env.TWILIO_AUTH_TOKEN, process.env.TWILIO_ACCOUNT_SID]) {
+    if (secret) text = text.split(secret).join('[redacted]');
+  }
+  return text.slice(0, 180);
+}
+
+/** Plain receipt email. The text body is the receipt; HTML only repeats it. */
+export async function sendPlainEmail(input: { to: string; subject: string; text: string }): Promise<MailSendResult> {
+  const settings = mailSettings();
+  const to = input.to.trim();
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    return { status: 'skipped', reason: 'No email address on the account.' };
+  }
+  if (!settings.enabled) {
+    return {
+      status: 'not_configured',
+      reason: 'Mail is not configured. Set SMTP_HOST, SMTP_USER, and SMTP_PASS.',
+    };
+  }
+  try {
+    const transport = nodemailer.createTransport({
+      host: settings.host,
+      port: settings.port,
+      secure: settings.port === 465,
+      auth: { user: settings.user, pass: settings.pass },
+    });
+    const html = `<pre style="font-family:sans-serif;font-size:15px;line-height:1.5;white-space:pre-wrap;color:#0f172a">${escapeHtml(
+      input.text
+    )}</pre>`;
+    await transport.sendMail({
+      from: settings.from,
+      to,
+      replyTo: settings.user,
+      subject: input.subject.slice(0, 180),
+      text: input.text,
+      html,
+    });
+    return { status: 'sent', reason: null };
+  } catch (err) {
+    const reason = scrubProviderSecrets(err instanceof Error ? err.message : 'Email send failed.');
+    return { status: 'failed', reason };
+  }
+}
+
 export async function sendAnnouncementEmails(input: {
   title: string;
   message: string;

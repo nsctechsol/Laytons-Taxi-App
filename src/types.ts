@@ -146,7 +146,9 @@ export interface Ride {
   waiting_fare?: number | null;
   cancellation_fee?: number | null;
   additional_charges?: number | null;
+  minimum_fare_applied?: number | boolean | null;
   total_fare?: number | null;
+  receipts?: ReceiptDelivery[];
   my_rating?: number | null;
   pickup_at?: string | null;
   created_at: string;
@@ -173,6 +175,16 @@ export interface IncomingRequest {
   remaining_sec?: number;
   client_deadline_ms?: number;
   expires_at: string;
+}
+
+export interface ReceiptDelivery {
+  channel: 'email' | 'sms';
+  party: 'customer' | 'driver';
+  recipient: string | null;
+  status: 'sent' | 'failed' | 'skipped' | 'not_configured';
+  reason: string | null;
+  fare_total?: number;
+  created_at: string;
 }
 
 export interface NotificationItem {

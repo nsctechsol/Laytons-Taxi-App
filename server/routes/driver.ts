@@ -6,7 +6,7 @@ import { rateLimit, requireAuth, requireRole, type AuthedRequest } from '../auth
 import { createNotification, db, getSettingsMap, logActivity, uploadsDir } from '../db.ts';
 import { calculateFare, haversineDistanceKm, isValidLatLng } from '../geo.ts';
 import { serviceWindow } from '../../src/lib/serviceHours.ts';
-import { notifyTripByEmail } from '../mail.ts';
+import { attachReceipts, deliverCompletedRideReceipts } from '../receipts.ts';
 import {
   broadcastToAdmins,
   clearDispatchTimer,
@@ -378,7 +378,7 @@ router.post('/requests/:requestId/reject', (req: AuthedRequest, res) => {
 });
 
 // Progress Active Ride Status
-router.post('/rides/:id/status', (req: AuthedRequest, res) => {
+router.post('/rides/:id/status', async (req: AuthedRequest, res) => {
   const rideId = Number(req.params.id);
   const driverId = req.user!.driver_id!;
   const nextStatus = String(req.body.status || '');
@@ -554,7 +554,15 @@ router.post('/rides/:id/status', (req: AuthedRequest, res) => {
       type: 'trip_completed',
       rideId,
     });
-    void notifyTripByEmail(rideId, 'completed');
+  }
+
+  let receipt: Record<string, unknown> | null = null;
+  if (nextStatus === 'Trip Completed') {
+    try {
+      receipt = await deliverCompletedRideReceipts(rideId);
+    } catch (err) {
+      console.error('Ride receipt delivery failed:', err instanceof Error ? err.message : 'error');
+    }
   }
 
   sendToUser(ride.customer_user_id, 'ride_status_update', {
@@ -564,7 +572,7 @@ router.post('/rides/:id/status', (req: AuthedRequest, res) => {
   });
   broadcastToAdmins('booking_update', { ride_id: rideId, status: nextStatus });
 
-  res.json({ ok: true, status: nextStatus, fare: finalFareBreakdown });
+  res.json({ ok: true, status: nextStatus, fare: finalFareBreakdown, receipt });
 });
 
 // Update Vehicle Info
@@ -654,20 +662,23 @@ router.post('/documents', uploadDriverFiles.single('file'), (req: AuthedRequest,
 // Driver Ride History & Earnings
 router.get('/rides', (req: AuthedRequest, res) => {
   const driverId = req.user!.driver_id!;
-  const rides = db
-    .prepare(
-      `SELECT r.*, vc.name as category_name, cu.full_name as customer_name,
-              ft.base_fare, ft.distance_fare, ft.time_fare, ft.waiting_fare, ft.additional_charges, ft.total_fare,
-              (SELECT stars FROM ratings WHERE ride_id = r.id AND rater_user_id = ?) as my_rating
-       FROM rides r
-       INNER JOIN vehicle_categories vc ON vc.id = r.vehicle_category_id
-       INNER JOIN customers c ON c.id = r.customer_id
-       INNER JOIN users cu ON cu.id = c.user_id
-       LEFT JOIN fare_transactions ft ON ft.ride_id = r.id
-       WHERE r.driver_id = ?
-       ORDER BY r.id DESC`
-    )
-    .all(req.user!.id, driverId);
+  const rides = attachReceipts(
+    db
+      .prepare(
+        `SELECT r.*, vc.name as category_name, cu.full_name as customer_name,
+                ft.base_fare, ft.distance_fare, ft.time_fare, ft.waiting_fare, ft.additional_charges,
+                ft.minimum_fare_applied, ft.total_fare,
+                (SELECT stars FROM ratings WHERE ride_id = r.id AND rater_user_id = ?) as my_rating
+         FROM rides r
+         INNER JOIN vehicle_categories vc ON vc.id = r.vehicle_category_id
+         INNER JOIN customers c ON c.id = r.customer_id
+         INNER JOIN users cu ON cu.id = c.user_id
+         LEFT JOIN fare_transactions ft ON ft.ride_id = r.id
+         WHERE r.driver_id = ?
+         ORDER BY r.id DESC`
+      )
+      .all(req.user!.id, driverId) as Array<{ id: number }>
+  );
 
   const earningsSummary = db
     .prepare(

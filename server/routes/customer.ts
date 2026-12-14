@@ -10,6 +10,7 @@ import {
 } from '../geo.ts';
 import { isValidPickupAt, parseStoredUtc, serviceWindow, toSqliteUtc } from '../../src/lib/serviceHours.ts';
 import { notifyTripByEmail } from '../mail.ts';
+import { attachReceipts } from '../receipts.ts';
 import {
   broadcastToAdmins,
   clearDispatchTimer,
@@ -255,24 +256,27 @@ router.post('/bookings', requireAuth, requireRole('customer'), (req: AuthedReque
 
 // Customer ride list (active + history)
 router.get('/customer/rides', requireAuth, requireRole('customer'), (req: AuthedRequest, res) => {
-  const rides = db
-    .prepare(
-      `SELECT r.*, vc.name as category_name, vc.icon_key,
-              du.full_name as driver_name, du.mobile as driver_mobile, du.profile_picture as driver_photo,
-              d.average_rating as driver_rating,
-              v.make as vehicle_make, v.model as vehicle_model, v.color as vehicle_color, v.registration_number as vehicle_plate,
-              ft.base_fare, ft.distance_fare, ft.time_fare, ft.waiting_fare, ft.cancellation_fee, ft.additional_charges, ft.total_fare,
-              (SELECT stars FROM ratings WHERE ride_id = r.id AND rater_user_id = ?) as my_rating
-       FROM rides r
-       INNER JOIN vehicle_categories vc ON vc.id = r.vehicle_category_id
-       LEFT JOIN drivers d ON d.id = r.driver_id
-       LEFT JOIN users du ON du.id = d.user_id
-       LEFT JOIN vehicles v ON v.id = r.vehicle_id
-       LEFT JOIN fare_transactions ft ON ft.ride_id = r.id
-       WHERE r.customer_id = ?
-       ORDER BY r.id DESC`
-    )
-    .all(req.user!.id, req.user!.customer_id);
+  const rides = attachReceipts(
+    db
+      .prepare(
+        `SELECT r.*, vc.name as category_name, vc.icon_key,
+                du.full_name as driver_name, du.mobile as driver_mobile, du.profile_picture as driver_photo,
+                d.average_rating as driver_rating,
+                v.make as vehicle_make, v.model as vehicle_model, v.color as vehicle_color, v.registration_number as vehicle_plate,
+                ft.base_fare, ft.distance_fare, ft.time_fare, ft.waiting_fare, ft.cancellation_fee, ft.additional_charges,
+                ft.minimum_fare_applied, ft.total_fare,
+                (SELECT stars FROM ratings WHERE ride_id = r.id AND rater_user_id = ?) as my_rating
+         FROM rides r
+         INNER JOIN vehicle_categories vc ON vc.id = r.vehicle_category_id
+         LEFT JOIN drivers d ON d.id = r.driver_id
+         LEFT JOIN users du ON du.id = d.user_id
+         LEFT JOIN vehicles v ON v.id = r.vehicle_id
+         LEFT JOIN fare_transactions ft ON ft.ride_id = r.id
+         WHERE r.customer_id = ?
+         ORDER BY r.id DESC`
+      )
+      .all(req.user!.id, req.user!.customer_id) as Array<{ id: number }>
+  );
   res.json({ rides });
 });
 
@@ -288,7 +292,8 @@ router.get('/rides/:id', requireAuth, (req: AuthedRequest, res) => {
               d.average_rating as driver_rating,
               v.make as vehicle_make, v.model as vehicle_model, v.year as vehicle_year, v.color as vehicle_color, v.registration_number as vehicle_plate,
               dl.latitude as driver_lat, dl.longitude as driver_lng, dl.heading as driver_heading, dl.speed_kmh as driver_speed, dl.updated_at as driver_loc_updated_at,
-              ft.base_fare, ft.distance_fare, ft.time_fare, ft.waiting_fare, ft.cancellation_fee, ft.additional_charges, ft.total_fare,
+              ft.base_fare, ft.distance_fare, ft.time_fare, ft.waiting_fare, ft.cancellation_fee, ft.additional_charges,
+              ft.minimum_fare_applied, ft.total_fare,
               (SELECT stars FROM ratings WHERE ride_id = r.id AND rater_user_id = ?) as my_rating
        FROM rides r
        INNER JOIN vehicle_categories vc ON vc.id = r.vehicle_category_id

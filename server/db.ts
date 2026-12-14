@@ -335,6 +335,20 @@ export function initDatabase(): void {
       ip_address TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS receipt_deliveries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ride_id INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL CHECK(channel IN ('email', 'sms')),
+      party TEXT NOT NULL CHECK(party IN ('customer', 'driver')),
+      recipient TEXT,
+      status TEXT NOT NULL CHECK(status IN ('sent', 'failed', 'skipped', 'not_configured')),
+      fare_total REAL NOT NULL,
+      breakdown_json TEXT NOT NULL,
+      reason TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_receipt_deliveries_ride ON receipt_deliveries(ride_id, id);
   `);
 
   const rideColumns = db.prepare(`PRAGMA table_info(rides)`).all() as Array<{ name: string }>;

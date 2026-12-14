@@ -39,6 +39,7 @@ import { rideStatusLabel } from '../lib/rideStatus.ts';
 import { formatPickupAt } from '../lib/serviceHours.ts';
 import { useServiceWindow } from '../lib/useServiceWindow.ts';
 import { NightClosed } from '../app/NightClosed.tsx';
+import { FareReceiptCard } from '../components/FareReceiptCard.tsx';
 import { readDeviceLocation, watchDeviceLocation } from '../lib/deviceLocation.ts';
 import { insecureLocationHint } from '../lib/secureContext.ts';
 import type {
@@ -188,6 +189,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
   const [waitingMin, setWaitingMin] = useState('0');
   const [extraCharges, setExtraCharges] = useState('0');
   const [rateRideId, setRateRideId] = useState<number | null>(null);
+  const [justFinished, setJustFinished] = useState<Ride | null>(null);
   const [custStars, setCustStars] = useState(5);
   const [custReview, setCustReview] = useState('');
 
@@ -517,7 +519,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
   const handleRideStatus = async (rideId: number, status: string) => {
     setActionError(null);
     try {
-      await apiFetch('driver', `/api/driver/rides/${rideId}/status`, {
+      const result = await apiFetch<{ receipt?: Ride | null }>('driver', `/api/driver/rides/${rideId}/status`, {
         method: 'POST',
         body: JSON.stringify({
           status,
@@ -526,7 +528,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
         }),
       });
       if (status === 'Trip Completed') {
+        if (result.receipt) setJustFinished(result.receipt);
         setRateRideId(rideId);
+        setTab('ride');
         setWaitingMin('0');
         setExtraCharges('0');
         await loadHistory();
@@ -619,6 +623,8 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
 
   const unreadNotifs = notifications.filter((n) => !n.is_read).length;
   const activeRide = dash?.active_ride || null;
+  const latestCompleted = rides.find((ride) => ride.status === 'Trip Completed') || null;
+  const receiptRide = !activeRide ? justFinished || latestCompleted : null;
   const storedDriverPoint =
     finitePoint(dash?.location?.latitude, dash?.location?.longitude) ??
     finitePoint(activeRide?.driver_lat, activeRide?.driver_lng);
@@ -718,6 +724,12 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
           subtitle={vehicleLabel}
           iconKey={dash?.vehicle?.icon_key || activeRide.icon_key}
         />
+      )}
+
+      {tab === 'ride' && receiptRide && (
+        <div className="mx-auto max-w-xl px-4 pt-4">
+          <FareReceiptCard ride={receiptRide} symbol={sym} />
+        </div>
       )}
 
       {/* Approval Status Gate Banner */}
@@ -1140,7 +1152,27 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
               ))}
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <div className="space-y-3 lg:hidden">
+              {rides.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                  No rides completed yet.
+                </div>
+              ) : (
+                rides.map((r) =>
+                  r.status === 'Trip Completed' ? (
+                    <FareReceiptCard key={r.id} ride={r} symbol={sym} />
+                  ) : (
+                    <div key={r.id} className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
+                      <p className="font-mono-num font-semibold text-slate-900">{r.booking_code}</p>
+                      <p className="mt-1 text-slate-700">{r.pickup_address}</p>
+                      <p className="text-slate-500">to {r.destination_address}</p>
+                      <p className="mt-2 text-xs text-slate-600">{rideStatusLabel(r.status, 'driver', r.cancellation_reason)}</p>
+                    </div>
+                  )
+                )
+              )}
+            </div>
+            <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white lg:block">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                   <tr>
@@ -1161,17 +1193,22 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ user, token, config,
                   ) : (
                     rides.map((r) => (
                       <tr key={r.id}>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-4 align-top">
                           <p className="font-mono-num font-semibold text-slate-900">{r.booking_code}</p>
                           <p className="text-slate-500">{r.created_at}</p>
+                          {r.status === 'Trip Completed' && (
+                            <div className="mt-3 min-w-[16rem]">
+                              <FareReceiptCard ride={r} symbol={sym} />
+                            </div>
+                          )}
                         </td>
-                        <td className="py-3 px-4 font-medium text-slate-900">{r.customer_name}</td>
-                        <td className="py-3 px-4 max-w-xs">
+                        <td className="py-3 px-4 align-top font-medium text-slate-900">{r.customer_name}</td>
+                        <td className="py-3 px-4 align-top max-w-xs">
                           <p className="truncate text-slate-800">{r.pickup_address}</p>
                           <p className="truncate text-slate-500">→ {r.destination_address}</p>
                         </td>
-                        <td className="py-3 px-4 text-slate-700">{rideStatusLabel(r.status, 'driver', r.cancellation_reason)}</td>
-                        <td className="py-3 px-4 text-right font-mono-num font-bold text-slate-900">
+                        <td className="py-3 px-4 align-top text-slate-700">{rideStatusLabel(r.status, 'driver', r.cancellation_reason)}</td>
+                        <td className="py-3 px-4 align-top text-right font-mono-num font-bold text-slate-900">
                           {formatMoney(r.final_fare ?? r.estimated_fare, sym)}
                         </td>
                       </tr>
