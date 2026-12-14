@@ -1,6 +1,7 @@
 import { db } from '../db.ts';
 import { isValidLatLng } from '../geo.ts';
-import { atlasReverse, atlasSearch, type PlaceResult } from './fabric.ts';
+import { atlasReverse, type PlaceResult } from './fabric.ts';
+import { localPlaceSearch } from './localPlaces.ts';
 
 const USER_AGENT = 'LaytonsTaxi/1.0 (https://laytonstaxi.ca; info@laytonstaxi.ca)';
 const PHOTON_URL = 'https://photon.komoot.io/api/';
@@ -228,7 +229,7 @@ function merge(groups: PlaceResult[][]): PlaceResult[] {
 export async function searchPlaces(
   query: string,
   bias?: { lat: number; lng: number },
-  scope?: { countryIso2?: string; city?: string }
+  _scope?: { countryIso2?: string; city?: string }
 ): Promise<PlaceResult[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
@@ -236,7 +237,8 @@ export async function searchPlaces(
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
 
-  const local = atlasSearch(trimmed, bias, scope);
+  // Real Truro streets and door numbers. Live hits are merged ahead of these.
+  const local = localPlaceSearch(trimmed, bias);
   const history = previousRideMatches(trimmed);
 
   let live: PlaceResult[] = [];
@@ -250,12 +252,7 @@ export async function searchPlaces(
     }
   }
 
-  const results = merge([live, history, local.filter((item) => item.kind === 'street' || item.kind === 'landmark')]);
-  if (results.length === 0) {
-    const fallback = merge([history, local]);
-    cacheSet(cacheKey, fallback);
-    return fallback;
-  }
+  const results = merge([live, local, history]);
   cacheSet(cacheKey, results);
   return results;
 }
